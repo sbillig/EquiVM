@@ -44,8 +44,8 @@ root = "Tests.DiffTest.Main"
 # name = "equivm"
 # root = "EquiVM"
 
-# EVMLean's `lean-4.35` branch (`fe-stack` on Lean 4.35, with EthLib).
+# EVMLean's `hegota` branch (Lean 4.35 + EthLib + single-frame Hegota opcodes).
 [[require]]
 name = "evmlean"
 git = "https://github.com/sbillig/EVMLean.git"
-rev = "302bda8ba323ec5ae8618f33bee70a6db0d73607"
+rev = "bd28dbb6e67291d8671b3eb16d3451ff00362af4"

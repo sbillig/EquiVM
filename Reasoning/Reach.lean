@@ -3433,13 +3433,13 @@ theorem RD.call {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
         { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength,
           gasAvailable := s.machineState.gasAvailable.subNat mc,
           activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-          returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hgc
+          returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hgc
       set G := Ccallgas (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target) { val := 0 } gasArg
         s.accountMap
         { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength + 1,
           gasAvailable := s.machineState.gasAvailable.subNat mc,
           activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-          returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hG
+          returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hG
       set cg := UInt256.ofNat G with hcg
       set ce := Cextra (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target) { val := 0 }
         s.accountMap s.substate with hce
@@ -3686,13 +3686,13 @@ theorem RD.callValueMadeOr {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {
         { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength,
           gasAvailable := s.machineState.gasAvailable.subNat mc,
           activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-          returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hgc
+          returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hgc
       set G := Ccallgas (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target) valueWord
         gasArg s.accountMap
         { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength + 1,
           gasAvailable := s.machineState.gasAvailable.subNat mc,
           activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-          returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hG
+          returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hG
       set cg := UInt256.ofNat G with hcg
       set θs := Θ s.accountMap s.σ₀ (s.addAccessedAccount (AccountAddress.ofUInt256 target)).substate
         (AccountAddress.ofUInt256 (UInt256.ofNat ↑s.executionEnv.codeOwner)) s.executionEnv.sender
@@ -3724,7 +3724,7 @@ theorem RD.callValueMadeOr {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {
             execLength := s.machineState.execLength + 1,
             gasAvailable := s.machineState.gasAvailable.subNat mc,
             activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-            returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+            returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
           s.substate
       have hgasN : s.machineState.gasAvailable.toNat = g.toNat - C := by
         rw [hgas, Sat256.subNat_toNat]
@@ -4015,7 +4015,7 @@ theorem RD.callValueInsufficientBalanceOr {code : ByteArray} {ee : ExecutionEnv}
         execLength := s.machineState.execLength,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate
       with hgc
     set G := Ccallgas (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target) value
       gasArg s.accountMap
@@ -4023,7 +4023,7 @@ theorem RD.callValueInsufficientBalanceOr {code : ByteArray} {ee : ExecutionEnv}
         execLength := s.machineState.execLength + 1,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate
       with hG
     set gv := (s.machineState.gasAvailable.subNat mc).subNat (gc - (UInt256.ofNat G).toNat)
       with hgv
@@ -4038,7 +4038,7 @@ theorem RD.callValueInsufficientBalanceOr {code : ByteArray} {ee : ExecutionEnv}
             execLength := s.machineState.execLength + 1,
             gasAvailable := s.machineState.gasAvailable.subNat mc,
             activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-            returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+            returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
           s.substate
       exact RD.callNoCallMade hXP hgas hk hC (Nat.le_of_not_lt hP) hGltgc hcode
         (by rw [hpc]) rfl hgv (by simp [hmem]) (by rw [haw]) rfl (by simp [hσ]) hee hσ₀
@@ -4115,13 +4115,13 @@ theorem RD.callValueDepthLimitOr {code : ByteArray} {ee : ExecutionEnv} {g : Sat
       { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hgc
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hgc
     set G := Ccallgas (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target) value gasArg
       s.accountMap
       { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength + 1,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hG
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hG
     set gv := (s.machineState.gasAvailable.subNat mc).subNat (gc - (UInt256.ofNat G).toNat) with hgv
     have hσ : s.accountMap = σ := hacc
     split at hXP
@@ -4135,7 +4135,7 @@ theorem RD.callValueDepthLimitOr {code : ByteArray} {ee : ExecutionEnv} {g : Sat
             execLength := s.machineState.execLength + 1,
             gasAvailable := s.machineState.gasAvailable.subNat mc,
             activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-            returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+            returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
           s.substate
       exact RD.callNoCallMade hXP hgas hk hC (Nat.le_of_not_lt hP) hGltgc hcode
         (by rw [hpc]) rfl hgv (by rw [hmem]) (by rw [haw]) rfl (by rw [hσ]) hee hσ₀
@@ -4207,13 +4207,13 @@ theorem RD.callDepthLimit {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s
       { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hgc
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hgc
     set G := Ccallgas (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target) { val := 0 } gasArg
       s.accountMap
       { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength + 1,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hG
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hG
     set gv := (s.machineState.gasAvailable.subNat mc).subNat (gc - (UInt256.ofNat G).toNat) with hgv
     have hσ : s.accountMap = σ := hacc
     split at hXP
@@ -4227,7 +4227,7 @@ theorem RD.callDepthLimit {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s
             execLength := s.machineState.execLength + 1,
             gasAvailable := s.machineState.gasAvailable.subNat mc,
             activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-            returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+            returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
           s.substate
       exact RD.callNoCallMade hXP hgas hk hC (Nat.le_of_not_lt hP) hGltgc hcode
         (by rw [hpc]) rfl hgv (by rw [hmem]) (by rw [haw]) rfl (by rw [hσ]) hee hσ₀
@@ -5718,6 +5718,228 @@ theorem RD.selectorArmTakenPush2 {code : ByteArray} {ee : ExecutionEnv} {g : Sat
     (hov : rest.length + 3 ≤ 1024) :
     RD code ee g s0 tgt (selWord :: rest) mem aw rdata acc (k + 5) (C + 22) :=
   h.selectorArmTaken hdup hpush4 heq hop hpushT hjumpi hb hjd hov
+
+/-! ## Hegota opcode reach combinators (`TXPARAM`, `FRAMEPARAM`, `HASCLAIM`, `SETSELFDELEGATE`, Osaka+ `CLZ`) -/
+
+/-- `TXPARAM` lookup from `ExecutionEnv`, returning `none` for non-frame txs, `PROOF` mode,
+    or undefined parameter selectors. -/
+def txParamOpt (ee : ExecutionEnv) (stateGasLeft : ℕ) (param : UInt256) : Option UInt256 :=
+  ee.frameTx.bind fun ftx => ftx.txParam ee.blobVersionedHashes.length stateGasLeft param
+
+/-- `FRAMEPARAM` lookup from `ExecutionEnv`. -/
+def frameParamOpt (ee : ExecutionEnv) (frameIndex param : UInt256) : Option UInt256 :=
+  ee.frameTx.bind fun ftx => ftx.frameParam frameIndex param
+
+/-- `HASCLAIM` lookup from `ExecutionEnv`. -/
+def hasClaimOpt (ee : ExecutionEnv) (verifier key msg : UInt256) : Option UInt256 :=
+  ee.frameTx.bind fun ftx => ftx.hasClaim verifier key msg
+
+/-- Every `TXPARAM` selector other than `0x0B` (`state_gas_left`) is independent of `stateGasLeft`. -/
+theorem txParam_indep_stateGasLeft (ftx : FrameTxContext) (blobCount sg1 sg2 : ℕ) (param : UInt256)
+    (hp : param.toNat ≠ 0x0B) :
+    ftx.txParam blobCount sg1 param = ftx.txParam blobCount sg2 param := by
+  unfold FrameTxContext.txParam
+  cases ftx.isProofFrame
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    split <;> simp_all
+  · rfl
+
+/-- Generalized **CLZ** combinator valid on Osaka and all later forks (including Hegota). -/
+theorem RD.clz_of_hasOsaka {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {k C : ℕ}
+    {a : UInt256} {t : List UInt256}
+    (h : RD code ee g s0 pc (a :: t) mem aw rdata acc k C)
+    (hfork : ee.header.fork.hasOsaka = true)
+    (hdec : decode code pc = some (.CLZ, .none)) (hov : t.length + 1 ≤ 1024) :
+    RD code ee g s0 (pc + ⟨1⟩) (UInt256.clz a :: t) mem aw rdata acc (k + 1) (C + 5) := by
+  unfold RD at h ⊢
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, hrdata, hacc, hee, hσ₀⟩
+  · exact Or.inl hoog
+  · have hfs : s.executionEnv.header.fork.hasOsaka = true := by rw [hee]; exact hfork
+    have st := clz_xstep_of_hasOsaka hcode hpc hfs hdec hstk hov
+    by_cases gg : g.toNat < C + 5
+    · exact Or.inl (hX.trans (stepOOG hgas st hk hC (by omega)))
+    · refine Or.inr ⟨stBinop5 s (UInt256.clz a) t,
+        hX.trans (stepContinue hgas st hk (Nat.not_lt.mp gg)), ?_, ?_, ?_, ?_, by omega, by omega,
+        ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · simp only [stBinop5]; exact hcode
+      · simp only [stBinop5]; rw [hpc]
+      · simp only [stBinop5]
+      · simp only [stBinop5]; rw [hgas, Sat256.subNat_sub_add_of_sub_sub]
+      · simp only [stBinop5]; exact hmem
+      · simp only [stBinop5]; exact haw
+      · simp only [stBinop5]; exact hrdata
+      · simp only [stBinop5]; exact hacc
+      · exact hee
+      · exact hσ₀
+
+/-- **TXPARAM** (`0xb0`) reach combinator for all substate-independent selectors (`param ≠ 0x0B`,
+    cost `Gbase = 2`, pc += 1). -/
+theorem RD.txparam {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {k C : ℕ}
+    {param : UInt256} {t : List UInt256}
+    (h : RD code ee g s0 pc (param :: t) mem aw rdata acc k C)
+    (hfork : ee.header.fork.hasHegota = true)
+    (hp : param.toNat ≠ 0x0B)
+    (hvalid : (txParamOpt ee 0 param).isSome = true)
+    (hdec : decode code pc = some (.TXPARAM, .none)) (hov : t.length + 1 ≤ 1024) :
+    RD code ee g s0 (pc + ⟨1⟩) ((txParamOpt ee 0 param).getD ⟨0⟩ :: t) mem aw rdata acc (k + 1) (C + 2) := by
+  unfold RD at h ⊢
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, hrdata, hacc, hee, hσ₀⟩
+  · exact Or.inl hoog
+  · cases hftx_ee : ee.frameTx with
+    | none => simp [txParamOpt, hftx_ee] at hvalid
+    | some ftx =>
+      cases hval0 : ftx.txParam ee.blobVersionedHashes.length 0 param with
+      | none => simp [txParamOpt, hftx_ee, hval0] at hvalid
+      | some val =>
+        have hfs : s.executionEnv.header.fork.hasHegota = true := by rw [hee]; exact hfork
+        have hftx_s : s.executionEnv.frameTx = some ftx := by rw [hee]; exact hftx_ee
+        have hval_s :
+            ftx.txParam s.executionEnv.blobVersionedHashes.length s.substate.stateGasLeft param = some val := by
+          rw [hee, txParam_indep_stateGasLeft ftx ee.blobVersionedHashes.length s.substate.stateGasLeft 0 param hp]
+          exact hval0
+        have st := txparam_xstep hcode hpc hfs hftx_s hdec hstk hval_s hov
+        by_cases gg : g.toNat < C + 2
+        · exact Or.inl (hX.trans (stepOOG hgas st hk hC (by omega)))
+        · refine Or.inr ⟨stTxParam s val t,
+            hX.trans (stepContinue hgas st hk (Nat.not_lt.mp gg)), ?_, ?_, ?_, ?_, by omega, by omega,
+            ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · simp only [stTxParam]; exact hcode
+          · simp only [stTxParam]; rw [hpc]
+          · simp only [stTxParam, txParamOpt, hftx_ee, Option.bind_some, hval0, Option.getD_some]
+          · simp only [stTxParam]; rw [hgas, Sat256.subNat_sub_add_of_sub_sub]
+          · simp only [stTxParam]; exact hmem
+          · simp only [stTxParam]; exact haw
+          · simp only [stTxParam]; exact hrdata
+          · simp only [stTxParam]; exact hacc
+          · exact hee
+          · exact hσ₀
+
+/-- **FRAMEPARAM** (`0xb3`) reach combinator (cost `Gbase = 2`, pc += 1). -/
+theorem RD.frameparam {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {k C : ℕ}
+    {frameIndex param : UInt256} {t : List UInt256}
+    (h : RD code ee g s0 pc (frameIndex :: param :: t) mem aw rdata acc k C)
+    (hfork : ee.header.fork.hasHegota = true)
+    (hvalid : (frameParamOpt ee frameIndex param).isSome = true)
+    (hdec : decode code pc = some (.FRAMEPARAM, .none)) (hov : t.length + 1 ≤ 1024) :
+    RD code ee g s0 (pc + ⟨1⟩) ((frameParamOpt ee frameIndex param).getD ⟨0⟩ :: t)
+      mem aw rdata acc (k + 1) (C + 2) := by
+  unfold RD at h ⊢
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, hrdata, hacc, hee, hσ₀⟩
+  · exact Or.inl hoog
+  · cases hftx_ee : ee.frameTx with
+    | none => simp [frameParamOpt, hftx_ee] at hvalid
+    | some ftx =>
+      cases hval0 : ftx.frameParam frameIndex param with
+      | none => simp [frameParamOpt, hftx_ee, hval0] at hvalid
+      | some val =>
+        have hfs : s.executionEnv.header.fork.hasHegota = true := by rw [hee]; exact hfork
+        have hftx_s : s.executionEnv.frameTx = some ftx := by rw [hee]; exact hftx_ee
+        have st := frameparam_xstep hcode hpc hfs hftx_s hdec hstk hval0 hov
+        by_cases gg : g.toNat < C + 2
+        · exact Or.inl (hX.trans (stepOOG hgas st hk hC (by omega)))
+        · refine Or.inr ⟨stFrameParam s val t,
+            hX.trans (stepContinue hgas st hk (Nat.not_lt.mp gg)), ?_, ?_, ?_, ?_, by omega, by omega,
+            ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · simp only [stFrameParam]; exact hcode
+          · simp only [stFrameParam]; rw [hpc]
+          · simp only [stFrameParam, frameParamOpt, hftx_ee, Option.bind_some, hval0, Option.getD_some]
+          · simp only [stFrameParam]; rw [hgas, Sat256.subNat_sub_add_of_sub_sub]
+          · simp only [stFrameParam]; exact hmem
+          · simp only [stFrameParam]; exact haw
+          · simp only [stFrameParam]; exact hrdata
+          · simp only [stFrameParam]; exact hacc
+          · exact hee
+          · exact hσ₀
+
+/-- **HASCLAIM** (`0xb4`) reach combinator (cost `Gverylow = 3`, pc += 1). -/
+theorem RD.hasclaim {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {k C : ℕ}
+    {verifier key msg : UInt256} {t : List UInt256}
+    (h : RD code ee g s0 pc (verifier :: key :: msg :: t) mem aw rdata acc k C)
+    (hfork : ee.header.fork.hasHegota = true)
+    (hvalid : (hasClaimOpt ee verifier key msg).isSome = true)
+    (hdec : decode code pc = some (.HASCLAIM, .none)) (hov : t.length + 1 ≤ 1024) :
+    RD code ee g s0 (pc + ⟨1⟩) ((hasClaimOpt ee verifier key msg).getD ⟨0⟩ :: t)
+      mem aw rdata acc (k + 1) (C + 3) := by
+  unfold RD at h ⊢
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, hrdata, hacc, hee, hσ₀⟩
+  · exact Or.inl hoog
+  · cases hftx_ee : ee.frameTx with
+    | none => simp [hasClaimOpt, hftx_ee] at hvalid
+    | some ftx =>
+      cases hval0 : ftx.hasClaim verifier key msg with
+      | none => simp [hasClaimOpt, hftx_ee, hval0] at hvalid
+      | some val =>
+        have hfs : s.executionEnv.header.fork.hasHegota = true := by rw [hee]; exact hfork
+        have hftx_s : s.executionEnv.frameTx = some ftx := by rw [hee]; exact hftx_ee
+        have st := hasclaim_xstep hcode hpc hfs hftx_s hdec hstk hval0 hov
+        by_cases gg : g.toNat < C + 3
+        · exact Or.inl (hX.trans (stepOOG hgas st hk hC (by omega)))
+        · refine Or.inr ⟨stHasClaim s val t,
+            hX.trans (stepContinue hgas st hk (Nat.not_lt.mp gg)), ?_, ?_, ?_, ?_, by omega, by omega,
+            ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · simp only [stHasClaim]; exact hcode
+          · simp only [stHasClaim]; rw [hpc]
+          · simp only [stHasClaim, hasClaimOpt, hftx_ee, Option.bind_some, hval0, Option.getD_some]
+          · simp only [stHasClaim]; rw [hgas, Sat256.subNat_sub_add_of_sub_sub]
+          · simp only [stHasClaim]; exact hmem
+          · simp only [stHasClaim]; exact haw
+          · simp only [stHasClaim]; exact hrdata
+          · simp only [stHasClaim]; exact hacc
+          · exact hee
+          · exact hσ₀
+
+/-- **SETSELFDELEGATE** (`0xa7`) reach combinator (cost `Gsetselfdelegate = 9500`, pc += 1).
+    Leaves `accountMap` unchanged during single-frame execution (records the pending delegation
+    in `substate.pendingDelegations`). -/
+theorem RD.setselfdelegate {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {k C : ℕ}
+    {delegateWord : UInt256} {t : List UInt256}
+    (h : RD code ee g s0 pc (delegateWord :: t) mem aw rdata acc k C)
+    (hfork : ee.header.fork.hasHegota = true)
+    (hperm : ee.perm = true)
+    (hnotproof : (ee.frameTx.map FrameTxContext.isProofFrame).getD false = false)
+    (hdel : isDelegationIndicator ((acc.get? ee.codeOwner).option ByteArray.empty (·.code)) = true)
+    (hdec : decode code pc = some (.SETSELFDELEGATE, .none)) (hov : t.length + 1 ≤ 1024) :
+    RD code ee g s0 (pc + ⟨1⟩) (setSelfDelegateWord delegateWord :: t)
+      mem aw rdata acc (k + 1) (C + 9500) := by
+  unfold RD at h ⊢
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, hrdata, hacc, hee, hσ₀⟩
+  · exact Or.inl hoog
+  · have hfs : s.executionEnv.header.fork.hasHegota = true := by rw [hee]; exact hfork
+    have hps : s.executionEnv.perm = true := by rw [hee]; exact hperm
+    have hnp : (s.executionEnv.frameTx.map FrameTxContext.isProofFrame).getD false = false := by
+      rw [hee]; exact hnotproof
+    have hds : isDelegationIndicator ((s.lookupAccount s.executionEnv.codeOwner).option .empty (·.code)) = true := by
+      simpa only [Ethereum.State.lookupAccount, hacc, hee] using hdel
+    have st : Xstep (D_J code 0) s =
+        (if s.machineState.gasAvailable.toNat < 9500 then .error .OutOfGass
+         else .ok (stSetSelfDelegate s delegateWord t, .none)) :=
+      setselfdelegate_xstep hcode hpc hfs hdec hps hnp hds hstk hov
+    by_cases gg : g.toNat < C + 9500
+    · exact Or.inl (hX.trans (stepOOG hgas st hk hC (by omega)))
+    · refine Or.inr ⟨stSetSelfDelegate s delegateWord t,
+        hX.trans (stepContinue hgas st hk (Nat.not_lt.mp gg)), ?_, ?_, ?_, ?_, by omega, by omega,
+        ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · unfold stSetSelfDelegate; dsimp only; split <;> exact hcode
+      · unfold stSetSelfDelegate; dsimp only; split <;> simp [hpc]
+      · unfold stSetSelfDelegate setSelfDelegateWord; dsimp only; split <;> simp [*]
+      · unfold stSetSelfDelegate; dsimp only; split <;>
+          simp only [GasConstants.Gsetselfdelegate, hgas, Sat256.subNat_sub_add_of_sub_sub]
+      · unfold stSetSelfDelegate; dsimp only; split <;> exact hmem
+      · unfold stSetSelfDelegate; dsimp only; split <;> exact haw
+      · unfold stSetSelfDelegate; dsimp only; split <;> exact hrdata
+      · unfold stSetSelfDelegate; dsimp only; split <;> exact hacc
+      · unfold stSetSelfDelegate; dsimp only; split <;> exact hee
+      · unfold stSetSelfDelegate; dsimp only; split <;> exact hσ₀
 
 end Reasoning.Reach
 

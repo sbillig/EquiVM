@@ -51,7 +51,7 @@ from typing import Iterable
 from bytecode_io import parse_bytecode_text, read_bytecode
 
 
-TERMINATORS = {0x00, 0x56, 0x57, 0xF3, 0xFD, 0xFE, 0xFF}
+TERMINATORS = {0x00, 0x56, 0x57, 0xAA, 0xF3, 0xFD, 0xFE, 0xFF}
 MAX_SUMMARY_INSTRUCTIONS = 64
 
 
@@ -106,7 +106,9 @@ NAMES = {
     0x31: "balance", 0x3F: "extcodehash", 0x40: "blockhash", 0x48: "basefee",
     0x5E: "mcopy", 0xA0: "log0",
     0x5B: "jumpdest", 0x5F: "push0", 0xA1: "log1", 0xA2: "log2", 0xA3: "log3",
-    0xA4: "log4", 0xF1: "call", 0xF3: "return", 0xFA: "staticcall",
+    0xA4: "log4", 0xA7: "setselfdelegate", 0xAA: "approve",
+    0xB0: "txparam", 0xB3: "frameparam", 0xB4: "hasclaim",
+    0xF1: "call", 0xF3: "return", 0xFA: "staticcall",
     0xFD: "revert", 0xFE: "invalid", 0xFF: "selfdestruct",
 }
 
@@ -425,14 +427,14 @@ def stack_shape(ins: Instruction) -> tuple[int, int, int]:
     if 0x90 <= op <= 0x9F:
         depth = op - 0x8F + 1
         return (depth, 0, 0)
-    if op in {0x15, 0x19, 0x1E, 0x31, 0x35, 0x3B, 0x3F, 0x40, 0x51, 0x54, 0x5C}:
+    if op in {0x15, 0x19, 0x1E, 0x31, 0x35, 0x3B, 0x3F, 0x40, 0x51, 0x54, 0x5C, 0xA7, 0xB0}:
         return (1, 1, 1)
     if op in {0x50, 0x56}:
         return (1, 1, 0)
     if op in {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0A, 0x0B, 0x10, 0x11, 0x12, 0x13,
-              0x14, 0x16, 0x17, 0x18, 0x1A, 0x1B, 0x1C, 0x1D, 0x20}:
+              0x14, 0x16, 0x17, 0x18, 0x1A, 0x1B, 0x1C, 0x1D, 0x20, 0xB3}:
         return (2, 2, 1)
-    if op in {0x08, 0x09}:
+    if op in {0x08, 0x09, 0xB4}:
         return (3, 3, 1)
     if op in {0x52, 0x53, 0x55, 0x57, 0x5D, 0xA0, 0xF3, 0xFD}:
         return (2, 2, 0)
@@ -546,6 +548,7 @@ STATIC_COST = {
     0x46: 2, 0x50: 2,
     0x56: 8, 0x57: 10, 0x5A: 2, 0x5B: 1, 0x5F: 2,
     0x08: 8, 0x09: 8, 0x0B: 5, 0x1A: 3, 0x1D: 3, 0x1E: 5, 0x40: 20, 0x48: 2,
+    0xA7: 9500, 0xB0: 2, 0xB3: 2, 0xB4: 3,
 }
 
 
@@ -728,8 +731,51 @@ def simulate(block: list[Instruction], branch: str | None,
         elif op == 0x1E:
             a = stack.pop(0)
             stack.insert(0, f"(UInt256.clz {a})")
-            fork = require("hfork", "ee.header.fork = .Osaka")
-            proof.append(f"  have {after} := {before}.clz {fork} {decode} {ov}")
+            if any(i.opcode in {0xA7, 0xB0, 0xB3, 0xB4} for i in block):
+                fork = require("hfork_hegota", "ee.header.fork.hasHegota = true")
+                proof.append(
+                    f"  have {after} := {before}.clz_of_hasOsaka "
+                    f"(by cases hf : ee.header.fork <;> simp_all) {decode} {ov}"
+                )
+            else:
+                fork = require("hfork", "ee.header.fork = .Osaka")
+                proof.append(f"  have {after} := {before}.clz {fork} {decode} {ov}")
+        elif op == 0xB0:
+            param = stack.pop(0)
+            stack.insert(0, f"((txParamOpt ee 0 {param}).getD {WORD0})")
+            fork = require("hfork_hegota", "ee.header.fork.hasHegota = true")
+            idx_n = sum(name.startswith("htxparam_ne") for name, _ in extra_hypotheses)
+            hp = require(f"htxparam_ne{idx_n}", f"{param}.toNat ≠ 0x0B")
+            hv = require(f"htxparam{idx_n}", f"(txParamOpt ee 0 {param}).isSome = true")
+            proof.append(f"  have {after} := {before}.txparam {fork} {hp} {hv} {decode} {ov}")
+        elif op == 0xB3:
+            frame_idx, param = stack.pop(0), stack.pop(0)
+            stack.insert(0, f"((frameParamOpt ee {frame_idx} {param}).getD {WORD0})")
+            fork = require("hfork_hegota", "ee.header.fork.hasHegota = true")
+            idx_n = sum(name.startswith("hframeparam") for name, _ in extra_hypotheses)
+            hv = require(f"hframeparam{idx_n}", f"(frameParamOpt ee {frame_idx} {param}).isSome = true")
+            proof.append(f"  have {after} := {before}.frameparam {fork} {hv} {decode} {ov}")
+        elif op == 0xB4:
+            verifier, key, msg = stack.pop(0), stack.pop(0), stack.pop(0)
+            stack.insert(0, f"((hasClaimOpt ee {verifier} {key} {msg}).getD {WORD0})")
+            fork = require("hfork_hegota", "ee.header.fork.hasHegota = true")
+            idx_n = sum(name.startswith("hhasclaim") for name, _ in extra_hypotheses)
+            hv = require(f"hhasclaim{idx_n}", f"(hasClaimOpt ee {verifier} {key} {msg}).isSome = true")
+            proof.append(f"  have {after} := {before}.hasclaim {fork} {hv} {decode} {ov}")
+        elif op == 0xA7:
+            delegate_word = stack.pop(0)
+            stack.insert(0, f"(setSelfDelegateWord {delegate_word})")
+            fork = require("hfork_hegota", "ee.header.fork.hasHegota = true")
+            perm = require("hperm", "ee.perm = true")
+            not_proof = require("hnotproof", "(ee.frameTx.map FrameTxContext.isProofFrame).getD false = false")
+            idx_n = sum(name.startswith("hdelegated") for name, _ in extra_hypotheses)
+            hdel = require(
+                f"hdelegated{idx_n}",
+                f"isDelegationIndicator (({world_map}.get? ee.codeOwner).option ByteArray.empty (·.code)) = true",
+            )
+            proof.append(
+                f"  have {after} := {before}.setselfdelegate {fork} {perm} {not_proof} {hdel} {decode} {ov}"
+            )
         elif op in {0x08, 0x09}:
             a, b, c = stack.pop(0), stack.pop(0), stack.pop(0)
             fn = "UInt256.addMod" if op == 0x08 else "UInt256.mulMod"

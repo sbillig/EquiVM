@@ -7023,7 +7023,7 @@ theorem RD.solcStaticcall {code : ByteArray} {ee : ExecutionEnv} {g : Sat256}
           execLength := s.machineState.execLength,
           gasAvailable := s.machineState.gasAvailable.subNat mc,
           activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-          returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+          returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
         s.substate with hgc
       set G := Ccallgas (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target)
         (⟨0⟩ : UInt256) gasArg s.accountMap
@@ -7031,7 +7031,7 @@ theorem RD.solcStaticcall {code : ByteArray} {ee : ExecutionEnv} {g : Sat256}
           execLength := s.machineState.execLength + 1,
           gasAvailable := s.machineState.gasAvailable.subNat mc,
           activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-          returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+          returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
         s.substate with hG
       set cg := UInt256.ofNat G with hcg
       set ce := Cextra (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target)
@@ -7172,7 +7172,7 @@ theorem RD.solcStaticcallDepthLimit {code : ByteArray} {ee : ExecutionEnv} {g : 
         execLength := s.machineState.execLength,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
       s.substate with hgc
     set G := Ccallgas (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target)
       (⟨0⟩ : UInt256) gasArg s.accountMap
@@ -7180,7 +7180,7 @@ theorem RD.solcStaticcallDepthLimit {code : ByteArray} {ee : ExecutionEnv} {g : 
         execLength := s.machineState.execLength + 1,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
       s.substate with hG
     set ce := Cextra (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target)
       (⟨0⟩ : UInt256) s.accountMap s.substate with hce

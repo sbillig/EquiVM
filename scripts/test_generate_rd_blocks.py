@@ -79,6 +79,23 @@ class GeneratorTests(unittest.TestCase):
         self.assertIn("(hfork : ee.header.fork = .Osaka)", rendered)
         self.assertNotIn("Unsupported instruction boundary", rendered)
 
+    def test_hegota_opcodes_and_approve_boundary(self) -> None:
+        # PUSH1 0x08; TXPARAM; PUSH1 0x00; PUSH1 0x00; FRAMEPARAM;
+        # PUSH1 0x03; PUSH1 0x02; PUSH1 0x01; HASCLAIM; PUSH1 0x42; SETSELFDELEGATE
+        rendered = units("6008b060006000b3600360026001b46042a7")
+        for step in (".txparam hfork_hegota", ".frameparam hfork_hegota",
+                     ".hasclaim hfork_hegota", ".setselfdelegate hfork_hegota"):
+            self.assertIn(step, rendered)
+        self.assertIn("(hfork_hegota : ee.header.fork.hasHegota = true)", rendered)
+        self.assertIn("(hperm : ee.perm = true)", rendered)
+        self.assertIn("setSelfDelegateWord", rendered)
+        self.assertNotIn("Unsupported instruction boundary", rendered)
+        # APPROVE (0xaa) terminates its block and forms an explicit boundary after pushing args.
+        rendered_approve = units("600260006000aa5b00")
+        self.assertIn("Unsupported instruction boundary at pc 6: approve", rendered_approve)
+        self.assertIn("theorem sample_block_0", rendered_approve)
+        self.assertIn("theorem sample_block_7", rendered_approve)
+
     def test_immutable_mode_uses_deployed_code_and_symbolic_push(self) -> None:
         code = bytes([0x7F, *([0] * 32), 0x56])
         sites = rd.validate_immutable_sites(
