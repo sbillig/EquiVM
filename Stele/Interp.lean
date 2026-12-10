@@ -88,13 +88,13 @@ def thetaCall (gas : UInt256) (substate : Substate) (req : CallRequest) (evm : E
   | .delegatecall =>
       let (σ', _, A', z, o) := Θ evm.accountMap evm.σ₀ substate env.source env.sender env.codeOwner
         (toExecute env.header.fork evm.accountMap req.target) gas (.ofNat env.gasPrice) ⟨0⟩ env.weiValue
-        req.calldata (env.depth + 1) env.header env.blobVersionedHashes env.blocks env.perm
+        req.calldata (env.depth + 1) env.header env.blobVersionedHashes env.blocks env.perm env.frameTx
       ⟨z, σ', A', o⟩
   | _ =>
       let valueWord := EVM.wordOfInt req.value
       let (σ', _, A', z, o) := Θ evm.accountMap evm.σ₀ substate env.codeOwner env.sender req.target
         (toExecute env.header.fork evm.accountMap req.target) gas (.ofNat env.gasPrice) valueWord valueWord
-        req.calldata (env.depth + 1) env.header env.blobVersionedHashes env.blocks req.calleePerm
+        req.calldata (env.depth + 1) env.header env.blobVersionedHashes env.blocks req.calleePerm env.frameTx
       ⟨z, σ', A', o⟩
 
 /-- The `Lambda` invocation of `newViaEVM.created` at a chosen gas and input substate (the
@@ -106,7 +106,7 @@ def lambdaCreate (gas : UInt256) (substate : Substate) (req : CreateRequest) (ev
   let σStar := evm.accountMap.insert env.codeOwner { creator with nonce := creator.nonce + ⟨1⟩ }
   let (addr, σ', _, A', z, _) := Lambda σStar evm.σ₀ substate env.codeOwner env.sender gas
     (.ofNat env.gasPrice) (EVM.wordOfInt req.value) req.initCode (env.depth + 1) req.salt
-    env.header env.blobVersionedHashes env.blocks env.perm
+    env.header env.blobVersionedHashes env.blocks env.perm env.frameTx
   ⟨addr, σ', A', z⟩
 
 /-- The stateless oracle: every call runs `Θ` with the fixed `gas` and the caller's current

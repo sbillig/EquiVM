@@ -472,12 +472,29 @@ def instruction_is_supported(ins: Instruction) -> bool:
         return False
 
 
+VALID_STATIC_TXPARAMS = {0x00, 0x01, 0x02, 0x03, 0x04, 0x07, 0x08, 0x09, 0x0A}
+
+
+def txparam_static_selector_unsupported(current: list[Instruction], ins: Instruction) -> bool:
+    """Reject literal `TXPARAM` selectors that are invalid or read substate (`0x0B`)."""
+    if ins.opcode != 0xB0 or not current:
+        return False
+    prev = current[-1]
+    if prev.opcode == 0x5F:
+        lit = 0
+    elif 0x60 <= prev.opcode <= 0x7F and prev.complete:
+        lit = prev.argument
+    else:
+        return False
+    return lit not in VALID_STATIC_TXPARAMS
+
+
 def supported_segments(block: list[Instruction]) -> list[list[Instruction] | Instruction]:
     """Split a basic block into supported runs and unsupported singleton boundaries."""
     result: list[list[Instruction] | Instruction] = []
     current: list[Instruction] = []
     for ins in block:
-        if instruction_is_supported(ins):
+        if instruction_is_supported(ins) and not txparam_static_selector_unsupported(current, ins):
             current.append(ins)
         else:
             if current:
@@ -735,17 +752,22 @@ def simulate(block: list[Instruction], branch: str | None,
                 fork = require("hfork_hegota", "ee.header.fork.hasHegota = true")
                 proof.append(
                     f"  have {after} := {before}.clz_of_hasOsaka "
-                    f"(by cases hf : ee.header.fork <;> simp_all) {decode} {ov}"
+                    f"(Fork.hasOsaka_of_hasHegota {fork}) {decode} {ov}"
                 )
             else:
-                fork = require("hfork", "ee.header.fork = .Osaka")
-                proof.append(f"  have {after} := {before}.clz {fork} {decode} {ov}")
+                fork = require("hfork", "ee.header.fork.hasOsaka = true")
+                proof.append(f"  have {after} := {before}.clz_of_hasOsaka {fork} {decode} {ov}")
         elif op == 0xB0:
             param = stack.pop(0)
             stack.insert(0, f"((txParamOpt ee 0 {param}).getD {WORD0})")
             fork = require("hfork_hegota", "ee.header.fork.hasHegota = true")
-            idx_n = sum(name.startswith("htxparam_ne") for name, _ in extra_hypotheses)
-            hp = require(f"htxparam_ne{idx_n}", f"{param}.toNat ≠ 0x0B")
+            lit = static_word_value(param)
+            idx_n = sum(name.startswith("htxparam") and not name.startswith("htxparam_ne")
+                        for name, _ in extra_hypotheses)
+            if lit is not None and lit in VALID_STATIC_TXPARAMS:
+                hp = "(by decide)"
+            else:
+                hp = require(f"htxparam_ne{idx_n}", f"{param}.toNat ≠ 0x0B")
             hv = require(f"htxparam{idx_n}", f"(txParamOpt ee 0 {param}).isSome = true")
             proof.append(f"  have {after} := {before}.txparam {fork} {hp} {hv} {decode} {ov}")
         elif op == 0xB3:

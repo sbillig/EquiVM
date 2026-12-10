@@ -48,4 +48,4 @@ root = "Tests.DiffTest.Main"
 [[require]]
 name = "evmlean"
 git = "https://github.com/sbillig/EVMLean.git"
-rev = "bd28dbb6e67291d8671b3eb16d3451ff00362af4"
+rev = "3847b1371fca074332fdf4eb3bed54b4185add71"

@@ -40,7 +40,7 @@ theorem thetaCall_call (gas : UInt256) (A_in : Substate) (kind : CallKind)
         evm.executionEnv.sender target (toExecute evm.executionEnv.header.fork evm.accountMap target) gas
         (.ofNat evm.executionEnv.gasPrice) (EVM.wordOfInt value) (EVM.wordOfInt value) calldata
         (evm.executionEnv.depth + 1) evm.executionEnv.header evm.executionEnv.blobVersionedHashes
-        evm.executionEnv.blocks calleePerm := by
+        evm.executionEnv.blocks calleePerm evm.executionEnv.frameTx := by
   cases kind
   case delegatecall => exact absurd rfl hk
   all_goals
@@ -57,7 +57,7 @@ theorem thetaCall_delegatecall (gas : UInt256) (A_in : Substate) (target : EVM.A
         evm.executionEnv.sender evm.executionEnv.codeOwner (toExecute evm.executionEnv.header.fork evm.accountMap target) gas
         (.ofNat evm.executionEnv.gasPrice) ⟨0⟩ evm.executionEnv.weiValue calldata
         (evm.executionEnv.depth + 1) evm.executionEnv.header evm.executionEnv.blobVersionedHashes
-        evm.executionEnv.blocks evm.executionEnv.perm := by
+        evm.executionEnv.blocks evm.executionEnv.perm evm.executionEnv.frameTx := by
   unfold thetaCall
   dsimp only
   exact ⟨_, _, _, _, _, rfl, rfl⟩
@@ -74,7 +74,8 @@ theorem lambdaCreate_spec (gas : UInt256) (A_in : Substate) (value : Int) (initC
         evm.σ₀ A_in evm.executionEnv.codeOwner evm.executionEnv.sender gas
         (.ofNat evm.executionEnv.gasPrice) (EVM.wordOfInt value) initCode
         (evm.executionEnv.depth + 1) salt evm.executionEnv.header
-        evm.executionEnv.blobVersionedHashes evm.executionEnv.blocks evm.executionEnv.perm := by
+        evm.executionEnv.blobVersionedHashes evm.executionEnv.blocks evm.executionEnv.perm
+        evm.executionEnv.frameTx := by
   unfold lambdaCreate
   dsimp only
   exact ⟨_, _, _, _, _, _, rfl, rfl⟩

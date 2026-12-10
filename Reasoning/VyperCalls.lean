@@ -44,7 +44,7 @@ theorem typedCallBridge {code : ByteArray} {I : ExecutionEnv} {g : Sat256} {s0 :
           (AccountAddress.ofUInt256 (UInt256.ofNat I.codeOwner)) I.sender
           (AccountAddress.ofUInt256 target) (toExecute I.header.fork σ (AccountAddress.ofUInt256 target))
           callGas (UInt256.ofNat I.gasPrice) ⟨0⟩ ⟨0⟩
-          (mem.readWithPadding inOffset.toNat inSize.toNat) (I.depth + 1) I.header I.blobVersionedHashes I.blocks I.perm) := by
+          (mem.readWithPadding inOffset.toNat inSize.toNat) (I.depth + 1) I.header I.blobVersionedHashes I.blocks I.perm I.frameTx) := by
   by_cases hd : I.depth = 1024
   · obtain ⟨k', C', rd⟩ := h.callDepthLimit hdec hd hov
     refine ⟨{ evm with substate := (evm.addAccessedAccount (AccountAddress.ofUInt256 target)).substate }, σ, false,
@@ -59,7 +59,7 @@ theorem typedCallBridge {code : ByteArray} {I : ExecutionEnv} {g : Sat256} {s0 :
     obtain ⟨σ', z, out, A_in, callGas, k', C', ⟨g'', A', hΘ⟩, rd, _⟩ := h.call hdec hdlt hov
     have hΘ0 := hΘ
     have hsize : out.size < 2 ^ 138 :=
-      Theta_returnData_size_lt_2pow138_of_eq _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hΘ
+      Theta_returnData_size_lt_2pow138_of_eq _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hΘ
         (le_trans (Ethereum.EVM.ByteArray.readWithPadding_size_le mem inOffset.toNat inSize.toNat)
           (le_trans hsmall Ethereum.EVM.pow_two_64_le_maxReturnDataSizeByGas))
     rw [hs.accounts, ← hs.world, ← hs.env] at hΘ
@@ -70,7 +70,7 @@ theorem typedCallBridge {code : ByteArray} {I : ExecutionEnv} {g : Sat256} {s0 :
           callGas (UInt256.ofNat evm.executionEnv.gasPrice) ⟨0⟩ ⟨0⟩
           (mem.readWithPadding inOffset.toNat inSize.toNat) (evm.executionEnv.depth + 1)
           evm.executionEnv.header evm.executionEnv.blobVersionedHashes evm.executionEnv.blocks
-          (true && evm.executionEnv.perm) := by
+          (true && evm.executionEnv.perm) evm.executionEnv.frameTx := by
       rw [Bool.true_and]; exact hΘ
     have hcall := callCoincides (cfg := cfg) (name := name) (args := args) (callPerm := true)
       (by rw [hs.env]; exact hd) rfl hcd hΘ'
@@ -108,7 +108,7 @@ theorem typedStaticCallBridge {code : ByteArray} {I : ExecutionEnv} {g : Sat256}
       omega
     obtain ⟨σ', z, out, A_in, callGas, k', C', ⟨g'', A', hΘ⟩, rd, _⟩ := RD.solcStaticcall h hdec hdlt hov
     have hsize : out.size < 2 ^ 138 :=
-      Theta_returnData_size_lt_2pow138_of_eq _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hΘ
+      Theta_returnData_size_lt_2pow138_of_eq _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hΘ
         (le_trans (Ethereum.EVM.ByteArray.readWithPadding_size_le mem inOffset.toNat inSize.toNat)
           (le_trans hsmall Ethereum.EVM.pow_two_64_le_maxReturnDataSizeByGas))
     rw [hs.accounts, ← hs.world, ← hs.env] at hΘ
@@ -119,7 +119,7 @@ theorem typedStaticCallBridge {code : ByteArray} {I : ExecutionEnv} {g : Sat256}
           callGas (UInt256.ofNat evm.executionEnv.gasPrice) ⟨0⟩ ⟨0⟩
           (mem.readWithPadding inOffset.toNat inSize.toNat) (evm.executionEnv.depth + 1)
           evm.executionEnv.header evm.executionEnv.blobVersionedHashes evm.executionEnv.blocks
-          (false && evm.executionEnv.perm) := by
+          (false && evm.executionEnv.perm) evm.executionEnv.frameTx := by
       rw [Bool.false_and]; exact hΘ
     have hcall := callCoincides (cfg := cfg) (name := name) (args := args) (callPerm := false)
       (by rw [hs.env]; exact hd) rfl hcd hΘ'

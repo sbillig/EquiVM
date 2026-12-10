@@ -74,22 +74,33 @@ class GeneratorTests(unittest.TestCase):
 
     def test_osaka_clz(self) -> None:
         rendered = units("60011e")
-        self.assertIn(".clz hfork", rendered)
+        self.assertIn(".clz_of_hasOsaka hfork", rendered)
         self.assertIn("UInt256.clz", rendered)
-        self.assertIn("(hfork : ee.header.fork = .Osaka)", rendered)
+        self.assertIn("(hfork : ee.header.fork.hasOsaka = true)", rendered)
         self.assertNotIn("Unsupported instruction boundary", rendered)
 
     def test_hegota_opcodes_and_approve_boundary(self) -> None:
-        # PUSH1 0x08; TXPARAM; PUSH1 0x00; PUSH1 0x00; FRAMEPARAM;
+        # PUSH1 0x08; TXPARAM; CLZ; PUSH1 0x00; PUSH1 0x00; FRAMEPARAM;
         # PUSH1 0x03; PUSH1 0x02; PUSH1 0x01; HASCLAIM; PUSH1 0x42; SETSELFDELEGATE
-        rendered = units("6008b060006000b3600360026001b46042a7")
-        for step in (".txparam hfork_hegota", ".frameparam hfork_hegota",
+        rendered = units("6008b01e60006000b3600360026001b46042a7")
+        for step in (".txparam hfork_hegota (by decide)",
+                     ".clz_of_hasOsaka (Fork.hasOsaka_of_hasHegota hfork_hegota)",
+                     ".frameparam hfork_hegota",
                      ".hasclaim hfork_hegota", ".setselfdelegate hfork_hegota"):
             self.assertIn(step, rendered)
         self.assertIn("(hfork_hegota : ee.header.fork.hasHegota = true)", rendered)
+        self.assertNotIn("htxparam_ne", rendered)
         self.assertIn("(hperm : ee.perm = true)", rendered)
         self.assertIn("setSelfDelegateWord", rendered)
         self.assertNotIn("Unsupported instruction boundary", rendered)
+        # Symbolic TXPARAM still emits `htxparam_ne0`.
+        rendered_sym = units("b0")
+        self.assertIn("(htxparam_ne0 :", rendered_sym)
+        # Literal TXPARAM(0x0B) (`stateGasLeft`) and invalid TXPARAM(0x05) form explicit boundaries.
+        rendered_0b = units("600bb0")
+        self.assertIn("Unsupported instruction boundary at pc 2: txparam", rendered_0b)
+        rendered_bad = units("6005b0")
+        self.assertIn("Unsupported instruction boundary at pc 2: txparam", rendered_bad)
         # APPROVE (0xaa) terminates its block and forms an explicit boundary after pushing args.
         rendered_approve = units("600260006000aa5b00")
         self.assertIn("Unsupported instruction boundary at pc 6: approve", rendered_approve)

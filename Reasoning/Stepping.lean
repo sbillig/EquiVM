@@ -2820,13 +2820,16 @@ theorem clz_xstep_of_hasOsaka {s : State} {code : ByteArray} {pcv a : UInt256} {
   have hov' : ¬ ((a :: t).length - 1 + 1 > 1024) := by simp only [List.length_cons]; omega
   simp only [ite_eq_right hov', GasConstants.Glow, stBinop5]
 
-/-- Successor state for `TXPARAM` (`0xb0`, cost `Gbase = 2`, pops `param`, pushes `val`). -/
-def stTxParam (s : State) (val : UInt256) (t : List UInt256) : State :=
+/-- Successor state for `Gbase = 2` stack-replacing opcodes (`TXPARAM`, `FRAMEPARAM`). -/
+def stBaseOp (s : State) (val : UInt256) (t : List UInt256) : State :=
   { s with machineState := { s.machineState with
       pc := s.machineState.pc + ⟨1⟩,
       stack := val :: t,
       execLength := s.machineState.execLength + 1,
       gasAvailable := s.machineState.gasAvailable.subNat 2 } }
+
+/-- Successor state for `TXPARAM` (`0xb0`, cost `Gbase = 2`, pops `param`, pushes `val`). -/
+abbrev stTxParam := stBaseOp
 
 theorem txparam_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
     {pcv param val : UInt256} {t : List UInt256}
@@ -2844,15 +2847,10 @@ theorem txparam_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
     rw [hcode, hpc]; exact hdec
   rw [← hcode, step_txparam s ftx hd hfork hftx, hstk]
   have hov' : ¬ ((param :: t).length - 1 + 1 > 1024) := by simp only [List.length_cons]; omega
-  simp only [ite_eq_right hov', hval, GasConstants.Gbase, stTxParam]
+  simp only [ite_eq_right hov', hval, GasConstants.Gbase, stTxParam, stBaseOp]
 
 /-- Successor state for `FRAMEPARAM` (`0xb3`, cost `Gbase = 2`, pops `frameIndex, param`, pushes `val`). -/
-def stFrameParam (s : State) (val : UInt256) (t : List UInt256) : State :=
-  { s with machineState := { s.machineState with
-      pc := s.machineState.pc + ⟨1⟩,
-      stack := val :: t,
-      execLength := s.machineState.execLength + 1,
-      gasAvailable := s.machineState.gasAvailable.subNat 2 } }
+abbrev stFrameParam := stBaseOp
 
 theorem frameparam_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
     {pcv frameIndex param val : UInt256} {t : List UInt256}
@@ -2871,15 +2869,10 @@ theorem frameparam_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
   rw [← hcode, step_frameparam s ftx hd hfork hftx, hstk]
   have hov' : ¬ ((frameIndex :: param :: t).length - 2 + 1 > 1024) := by
     simp only [List.length_cons]; omega
-  simp only [ite_eq_right hov', hval, GasConstants.Gbase, stFrameParam]
+  simp only [ite_eq_right hov', hval, GasConstants.Gbase, stFrameParam, stBaseOp]
 
 /-- Successor state for `HASCLAIM` (`0xb4`, cost `Gverylow = 3`, pops `verifier, key, msg`, pushes `val`). -/
-def stHasClaim (s : State) (val : UInt256) (t : List UInt256) : State :=
-  { s with machineState := { s.machineState with
-      pc := s.machineState.pc + ⟨1⟩,
-      stack := val :: t,
-      execLength := s.machineState.execLength + 1,
-      gasAvailable := s.machineState.gasAvailable.subNat 3 } }
+abbrev stHasClaim := stBinop
 
 theorem hasclaim_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
     {pcv verifier key msg val : UInt256} {t : List UInt256}
@@ -2898,7 +2891,7 @@ theorem hasclaim_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
   rw [← hcode, step_hasclaim s ftx hd hfork hftx, hstk]
   have hov' : ¬ ((verifier :: key :: msg :: t).length - 3 + 1 > 1024) := by
     simp only [List.length_cons]; omega
-  simp only [ite_eq_right hov', hval, GasConstants.Gverylow, stHasClaim]
+  simp only [ite_eq_right hov', hval, GasConstants.Gverylow, stHasClaim, stBinop]
 
 /-- Result word pushed by `SETSELFDELEGATE` (`0` for zero address, `1` otherwise). -/
 def setSelfDelegateWord (delegateWord : UInt256) : UInt256 :=
@@ -2907,21 +2900,16 @@ def setSelfDelegateWord (delegateWord : UInt256) : UInt256 :=
 /-- Successor state for `SETSELFDELEGATE` (`0xa7`, cost `Gsetselfdelegate = 9500`). -/
 def stSetSelfDelegate (s : State) (delegateWord : UInt256) (t : List UInt256) : State :=
   let delegateAddr := AccountAddress.ofUInt256 delegateWord
-  if delegateAddr.val == 0 then
-    { s with machineState := { s.machineState with
+  { s with
+      substate :=
+        if delegateAddr.val == 0 then s.substate
+        else { s.substate with
+          pendingDelegations := s.substate.pendingDelegations.insert s.executionEnv.codeOwner delegateAddr },
+      machineState := { s.machineState with
         pc := s.machineState.pc + ⟨1⟩,
-        stack := ⟨0⟩ :: t,
+        stack := setSelfDelegateWord delegateWord :: t,
         execLength := s.machineState.execLength + 1,
         gasAvailable := s.machineState.gasAvailable.subNat GasConstants.Gsetselfdelegate } }
-  else
-    { s with
-        substate := { s.substate with
-          pendingDelegations := s.substate.pendingDelegations.insert s.executionEnv.codeOwner delegateAddr },
-        machineState := { s.machineState with
-          pc := s.machineState.pc + ⟨1⟩,
-          stack := ⟨1⟩ :: t,
-          execLength := s.machineState.execLength + 1,
-          gasAvailable := s.machineState.gasAvailable.subNat GasConstants.Gsetselfdelegate } }
 
 theorem setselfdelegate_xstep {s : State} {code : ByteArray}
     {pcv delegateWord : UInt256} {t : List UInt256}
@@ -2944,7 +2932,7 @@ theorem setselfdelegate_xstep {s : State} {code : ByteArray}
     simp only [List.length_cons]; omega
   have hpermF : (¬ s.executionEnv.perm = true) = False := eq_false (by simp [hperm])
   simp only [ite_eq_right hov', hpermF, ite_false, hnotproof, Bool.false_eq_true, hdel,
-    Bool.not_true, stSetSelfDelegate]
+    Bool.not_true, stSetSelfDelegate, setSelfDelegateWord]
   by_cases hg : s.machineState.gasAvailable.toNat < GasConstants.Gsetselfdelegate
   · simp [hg]
   · simp only [hg, ite_false]
@@ -3109,6 +3097,84 @@ theorem approve_exec_and_payment_xstep {s : State} {code : ByteArray} {ftx : Fra
     hnotapp hnopayer hsender hbal hsg]
   have hov' : ¬ (t.length > 1024) := by omega
   simp only [ite_eq_right hov', stApproveExecAndPayment]
+
+/-- Successor state for `APPROVE` reverting with empty output on an approval-guard failure. -/
+def stApproveRevert (s : State) (offset length : UInt256) (t : List UInt256) : State :=
+  { s with
+    machineState.stack := t
+    machineState.gasAvailable := s.machineState.gasAvailable.subNat (memoryExpansionCost s .APPROVE)
+    machineState.pc := s.machineState.pc + ⟨1⟩
+    machineState.execLength := s.machineState.execLength + 1
+    machineState.activeWords :=
+      .ofNat (MachineState.M s.machineState.activeWords.toNat offset.toNat length.toNat)
+    machineState.H_return := .empty
+    machineState.H_revert := true }
+
+theorem approve_revert_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
+    {frame : FrameInfo} {pcv offset length scope : UInt256} {t : List UInt256}
+    (hcode : s.executionEnv.code = code) (hpc : s.machineState.pc = pcv)
+    (hfork : s.executionEnv.header.fork.hasHegota = true)
+    (hftx : s.executionEnv.frameTx = some ftx)
+    (hframe : ftx.currentFrame? = some frame)
+    (hnotproof : frame.mode ≠ .proof)
+    (hdec : decode code pcv = some (.APPROVE, .none))
+    (hstk : s.machineState.stack = offset :: length :: scope :: t)
+    (hguard :
+      s.executionEnv.codeOwner ≠ frame.resolvedTarget ∨
+      scope = ⟨0⟩ ∨
+      ¬ approveScopeAllowed frame.flags scope ∨
+      (scope = APPROVE_EXECUTION ∧
+        (s.substate.approval.senderApproved = true ∨ frame.resolvedTarget ≠ ftx.sender)) ∨
+      (scope = APPROVE_PAYMENT ∧
+        (s.substate.approval.payer.isSome = true ∨
+          s.substate.approval.senderApproved = false ∨
+          (s.lookupAccount frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)) ∨
+      (scope = APPROVE_EXECUTION_AND_PAYMENT ∧
+        (s.substate.approval.senderApproved = true ∨
+          s.substate.approval.payer.isSome = true ∨
+          frame.resolvedTarget ≠ ftx.sender ∨
+          (s.lookupAccount frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)) ∨
+      (scope ≠ APPROVE_EXECUTION ∧ scope ≠ APPROVE_PAYMENT ∧ scope ≠ APPROVE_EXECUTION_AND_PAYMENT))
+    (hov : t.length ≤ 1024) :
+    Xstep (D_J code 0) s
+      = (if s.machineState.gasAvailable.toNat < memoryExpansionCost s .APPROVE
+         then .error .OutOfGass
+         else .ok (stApproveRevert s offset length t, .some (.revert, ByteArray.empty))) := by
+  have hd : decode s.executionEnv.code s.machineState.pc = some (.APPROVE, .none) := by
+    rw [hcode, hpc]; exact hdec
+  rw [← hcode, step_approve_revert hd hfork hftx hframe hnotproof hstk hguard]
+  have hov' : ¬ (t.length > 1024) := by omega
+  simp only [ite_eq_right hov', stApproveRevert]
+
+theorem approve_state_gas_oog_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
+    {frame : FrameInfo} {pcv offset length scope : UInt256} {t : List UInt256}
+    (hcode : s.executionEnv.code = code) (hpc : s.machineState.pc = pcv)
+    (hfork : s.executionEnv.header.fork.hasHegota = true)
+    (hftx : s.executionEnv.frameTx = some ftx)
+    (hframe : ftx.currentFrame? = some frame)
+    (hnotproof : frame.mode ≠ .proof)
+    (hdec : decode code pcv = some (.APPROVE, .none))
+    (hstk : s.machineState.stack = offset :: length :: scope :: t)
+    (htarget : s.executionEnv.codeOwner = frame.resolvedTarget)
+    (hallowed : approveScopeAllowed frame.flags scope)
+    (hpay :
+      (scope = APPROVE_PAYMENT ∧
+        s.substate.approval.payer = none ∧
+        s.substate.approval.senderApproved = true) ∨
+      (scope = APPROVE_EXECUTION_AND_PAYMENT ∧
+        s.substate.approval.senderApproved = false ∧
+        s.substate.approval.payer = none ∧
+        frame.resolvedTarget = ftx.sender))
+    (hbal : ¬ (s.lookupAccount frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)
+    (hdead : Ethereum.State.dead s.accountMap ftx.sender = true)
+    (hsg : s.substate.stateGasLeft < APPROVE_NEW_ACCOUNT_STATE_GAS)
+    (hov : t.length ≤ 1024) :
+    Xstep (D_J code 0) s = .error .OutOfGass := by
+  have hd : decode s.executionEnv.code s.machineState.pc = some (.APPROVE, .none) := by
+    rw [hcode, hpc]; exact hdec
+  rw [← hcode]
+  exact step_approve_state_gas_oog hd hfork hftx hframe hnotproof hstk htarget
+    hallowed hpay hbal hdead hsg hov
 
 
 end Reasoning.Theory
