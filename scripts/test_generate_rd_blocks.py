@@ -83,6 +83,36 @@ class GeneratorTests(unittest.TestCase):
         rendered = units("60011e")
         self.assertIn("(UInt256.clz (UInt256.ofNat 1))", rendered)
 
+    def test_hegota_opcodes_and_boundaries(self) -> None:
+        # PUSH1 0x08; TXPARAM; CLZ; PUSH1 0x00; PUSH1 0x00; FRAMEPARAM;
+        # PUSH1 0x03; PUSH1 0x02; PUSH1 0x01; HASCLAIM
+        rendered = units("6008b01e60006000b3600360026001b4")
+        for step in (".txparam hhegota (by decide)",
+                     ".clz (Fork.osaka_le_of_hegota_le hhegota)",
+                     ".frameparam hhegota",
+                     ".hasclaim hhegota"):
+            self.assertIn(step, rendered)
+        self.assertIn("(hhegota : fork ≥ .hegota)", rendered)
+        self.assertNotIn("htxparam_ne", rendered)
+        self.assertNotIn("Unsupported instruction boundary", rendered)
+        # Symbolic TXPARAM still emits `htxparam_ne0`.
+        rendered_sym = units("b0")
+        self.assertIn("(htxparam_ne0 :", rendered_sym)
+        # Literal TXPARAM(0x0B) (`stateGasLeft`) and invalid TXPARAM(0x05) form explicit boundaries.
+        rendered_0b = units("600bb0")
+        self.assertIn("Unsupported instruction boundary at pc 2: txparam", rendered_0b)
+        rendered_bad = units("6005b0")
+        self.assertIn("Unsupported instruction boundary at pc 2: txparam", rendered_bad)
+        # APPROVE (0xaa) and halting SETSELFDELEGATE (0xa7) terminate their blocks and form explicit boundaries.
+        rendered_approve = units("600260006000aa5b00")
+        self.assertIn("Unsupported instruction boundary at pc 6: approve", rendered_approve)
+        self.assertIn("theorem sample_block_0", rendered_approve)
+        self.assertIn("theorem sample_block_7", rendered_approve)
+        rendered_ssd = units("6042a75b00")
+        self.assertIn("Unsupported instruction boundary at pc 2: setselfdelegate", rendered_ssd)
+        self.assertIn("theorem sample_block_0", rendered_ssd)
+        self.assertIn("theorem sample_block_3", rendered_ssd)
+
     def test_immutable_mode_uses_deployed_code_and_symbolic_push(self) -> None:
         code = bytes([0x7F, *([0] * 32), 0x56])
         sites = rd.validate_immutable_sites(

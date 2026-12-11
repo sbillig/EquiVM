@@ -6978,7 +6978,7 @@ theorem RD.solcStaticcall {code : ByteArray} {ee : ExecutionEnv} {g : Sat256}
           (AccountAddress.ofUInt256 (UInt256.ofNat ee.codeOwner)) ee.sender
           (AccountAddress.ofUInt256 target) (toExecute fork σ (AccountAddress.ofUInt256 target))
           callGas (UInt256.ofNat ee.gasPrice) ⟨0⟩ ⟨0⟩
-          (mem.readWithPadding inOffset.toNat inSize.toNat) (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks false)
+          (mem.readWithPadding inOffset.toNat inSize.toNat) (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks false ee.frameTx)
       ∧ RD fork code ee g s0 (pc + ⟨1⟩) ((if z then ⟨1⟩ else ⟨0⟩) :: t)
           (o.write 0 mem outOffset.toNat (min outSize (UInt256.ofNat o.size)).toNat)
           (UInt256.ofNat (MachineState.M (MachineState.M aw.toNat inOffset.toNat inSize.toNat)
@@ -6990,7 +6990,7 @@ theorem RD.solcStaticcall {code : ByteArray} {ee : ExecutionEnv} {g : Sat256}
   · exact ⟨_, _, _, default, ⟨0⟩, k, C, ⟨_, _, rfl⟩,
       (by unfold RD; exact Or.inl hoog),
       (by
-        exact Theta_returnData_size_lt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ false
+        exact Theta_returnData_size_lt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ false _
           (Reasoning.Reach.readWithPadding_size_lt_uint256_of_word _ inOffset inSize))⟩
   · have hd : decode s.executionEnv.code s.machineState.pc = some (.STATICCALL, .none) := by
       rw [hcode, hpc]; exact hdec
@@ -7015,7 +7015,7 @@ theorem RD.solcStaticcall {code : ByteArray} {ee : ExecutionEnv} {g : Sat256}
     · exact ⟨_, _, _, default, ⟨0⟩, k, C, ⟨_, _, rfl⟩,
         (by unfold RD; exact Or.inl hXP),
         (by
-          exact Theta_returnData_size_lt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ false
+          exact Theta_returnData_size_lt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ false _
             (Reasoning.Reach.readWithPadding_size_lt_uint256_of_word _ inOffset inSize))⟩
     · rename_i hP
       set mc := memoryExpansionCost s Operation.STATICCALL with hmc
@@ -7025,7 +7025,7 @@ theorem RD.solcStaticcall {code : ByteArray} {ee : ExecutionEnv} {g : Sat256}
           execLength := s.machineState.execLength,
           gasAvailable := s.machineState.gasAvailable.subNat mc,
           activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-          returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+          returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
         s.substate with hgc
       set G := Ccallgas fork (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target)
         (⟨0⟩ : UInt256) gasArg s.accountMap
@@ -7033,7 +7033,7 @@ theorem RD.solcStaticcall {code : ByteArray} {ee : ExecutionEnv} {g : Sat256}
           execLength := s.machineState.execLength + 1,
           gasAvailable := s.machineState.gasAvailable.subNat mc,
           activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-          returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+          returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
         s.substate with hG
       set cg := UInt256.ofNat G with hcg
       set ce := Cextra fork (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target)
@@ -7046,7 +7046,7 @@ theorem RD.solcStaticcall {code : ByteArray} {ee : ExecutionEnv} {g : Sat256}
         (UInt256.ofNat s.executionEnv.gasPrice) (⟨0⟩ : UInt256) (⟨0⟩ : UInt256)
         (s.machineState.memory.readWithPadding inOffset.toNat inSize.toNat)
         (s.executionEnv.depth + 1) s.executionEnv.header s.executionEnv.blobVersionedHashes
-        s.executionEnv.blocks false with hθs
+        s.executionEnv.blocks false s.executionEnv.frameTx with hθs
       set gv := (s.machineState.gasAvailable.subNat mc).subNat (gc - θs.2.1.toNat)
         with hgv
       have hσ : s.accountMap = σ := hacc
@@ -7063,7 +7063,7 @@ theorem RD.solcStaticcall {code : ByteArray} {ee : ExecutionEnv} {g : Sat256}
           (UInt256.ofNat s.executionEnv.gasPrice) (⟨0⟩ : UInt256) (⟨0⟩ : UInt256)
           (s.machineState.memory.readWithPadding inOffset.toNat inSize.toNat)
           (s.executionEnv.depth + 1) s.executionEnv.header s.executionEnv.blobVersionedHashes
-          s.executionEnv.blocks false
+          s.executionEnv.blocks false s.executionEnv.frameTx
       have hcgle : cg.toNat ≤ G := by
         have h : cg.toNat = G % UInt256.size := by rw [hcg]; rfl
         rw [h]; exact Nat.mod_le _ _
@@ -7122,7 +7122,7 @@ theorem RD.solcStaticcall {code : ByteArray} {ee : ExecutionEnv} {g : Sat256}
           (s.machineState.memory.readWithPadding inOffset.toNat inSize.toNat)
           cg (UInt256.ofNat s.executionEnv.gasPrice) (⟨0⟩ : UInt256) (⟨0⟩ : UInt256)
           (s.executionEnv.depth + 1) s.executionEnv.header s.executionEnv.blobVersionedHashes
-          s.executionEnv.blocks false
+          s.executionEnv.blocks false s.executionEnv.frameTx
           (Reasoning.Reach.readWithPadding_size_lt_uint256_of_word _ inOffset inSize)
 
 /-- Generic `STATICCALL` depth-limit `RD` combinator. -/
@@ -7174,7 +7174,7 @@ theorem RD.solcStaticcallDepthLimit {code : ByteArray} {ee : ExecutionEnv} {g : 
         execLength := s.machineState.execLength,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
       s.substate with hgc
     set G := Ccallgas fork (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target)
       (⟨0⟩ : UInt256) gasArg s.accountMap
@@ -7182,7 +7182,7 @@ theorem RD.solcStaticcallDepthLimit {code : ByteArray} {ee : ExecutionEnv} {g : 
         execLength := s.machineState.execLength + 1,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
       s.substate with hG
     set ce := Cextra fork (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target)
       (⟨0⟩ : UInt256) s.accountMap s.substate with hce

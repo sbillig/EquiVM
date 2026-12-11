@@ -51,5 +51,5 @@ root = "Tests.DiffTest.Main"
 
 [[require]]
 name = "evmlean"
-git = "https://github.com/lefterislazar/EVMLean.git"
-rev = "main"
+git = "https://github.com/sbillig/EVMLean.git"
+rev = "hegota-429"

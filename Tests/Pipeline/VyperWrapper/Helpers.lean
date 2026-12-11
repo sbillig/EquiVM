@@ -33,7 +33,7 @@ def hookStableAcrossCalls (fork : Ethereum.Fork) (σ : AccountMap) (I : Executio
     (σ' : AccountMap) (g' : UInt256) (A' : Substate) (z : Bool) (out : ByteArray),
     (σ', g', A', z, out) = Ethereum.EVM.Θ fork σ σ₀ A_in (AccountAddress.ofUInt256 (UInt256.ofNat
       I.codeOwner)) I.sender
-      r c callGas p v v' d e H blob blocks w →
+      r c callGas p v v' d e H blob blocks w I.frameTx →
     (solcSlotWordAt ⟨0⟩ σ' I).toNat < EVM.addressModulus
 
 /-- The storage precondition: `hook` (slot 0) holds a canonical address word (Vyper compares and

@@ -49,7 +49,7 @@ theorem callCoincides {cfg : Config} {evm : EVM.State} {name : Ident} {args : Li
           callGas (UInt256.ofNat evm.executionEnv.gasPrice) ⟨0⟩ ⟨0⟩
           (mem.readWithPadding inOff.toNat inSize.toNat) (evm.executionEnv.depth + 1)
           evm.executionEnv.header evm.executionEnv.blobVersionedHashes evm.executionEnv.blocks
-          (callPerm && evm.executionEnv.perm)) :
+          (callPerm && evm.executionEnv.perm) evm.executionEnv.frameTx) :
     typedCallViaEVM fork cfg evm tgt name 0 args
       (z, { evm with accountMap := σ', substate := A' }, o)
       callPerm := by
@@ -236,7 +236,7 @@ theorem typedCallViaEVM_callMade_sameInputs {cfg : Config}
           (mem.readWithPadding inOff.toNat inSize.toNat)
           (evm_evm.executionEnv.depth + 1) evm_evm.executionEnv.header
           evm_evm.executionEnv.blobVersionedHashes evm_evm.executionEnv.blocks
-          (callPerm && evm_evm.executionEnv.perm))
+          (callPerm && evm_evm.executionEnv.perm) evm_evm.executionEnv.frameTx)
     (hAccounts : evm_evm.accountMap = evm_stele.accountMap)
     (hOriginalAccounts : evm_evm.σ₀ = evm_stele.σ₀)
     (hEnv : evm_evm.executionEnv = evm_stele.executionEnv) :
@@ -280,7 +280,7 @@ theorem rawZeroCall_source_of_theta
           (AccountAddress.ofUInt256 (UInt256.ofNat I.codeOwner.val)) I.sender
           (AccountAddress.ofUInt256 targetWord) (toExecute fork σ (AccountAddress.ofUInt256 targetWord))
           callGas (UInt256.ofNat I.gasPrice) ⟨0⟩ ⟨0⟩ data (I.depth + 1)
-          I.header I.blobVersionedHashes I.blocks I.perm) :
+          I.header I.blobVersionedHashes I.blocks I.perm I.frameTx) :
     ∃ evm', callViaEVM fork evm (AccountAddress.ofUInt256 targetWord) 0 data (z, evm', out) ∧
       σ' = evm'.accountMap ∧ evm'.σ₀ = s0.σ₀ ∧ evm'.executionEnv = I := by
   let evmE : EVM.State :=
@@ -353,7 +353,7 @@ theorem callStateMade {s0 I σ evm} (hs : SourceState s0 I σ evm)
       (AccountAddress.ofUInt256 (UInt256.ofNat I.codeOwner)) I.sender
       (AccountAddress.ofUInt256 target) (toExecute fork σ (AccountAddress.ofUInt256 target))
       callGas (UInt256.ofNat I.gasPrice) value value calldata (I.depth + 1) I.header
-      I.blobVersionedHashes I.blocks I.perm) :
+      I.blobVersionedHashes I.blocks I.perm I.frameTx) :
     callViaEVM fork (callState evm σ) (AccountAddress.ofUInt256 target) (Int.ofNat value.toNat)
       calldata (z,
         { callState evm σ with
@@ -419,7 +419,7 @@ theorem callBridge {code I g s0 pc R mem aw rdata σ k C evm}
         h.callValueMade hdec hperm hb hdlt hov
       rw [hcd] at hΘ
       have ho : out.size < 2 ^ 138 :=
-        Theta_returnData_size_lt_2pow138_of_eq _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hΘ hsmall
+        Theta_returnData_size_lt_2pow138_of_eq _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hΘ hsmall
       have hraw := callStateMade hs hperm hb hdlt hΘ
       obtain ⟨evm', hcall, hs'⟩ := hs.callTransport hraw
       exact ⟨evm', σ', z, out, k', C', hcall, hs', rd, ho⟩
@@ -679,7 +679,7 @@ theorem callMade_accountMapEq_with_substate {cfg : Config}
           (mem.readWithPadding inOff.toNat inSize.toNat)
           (evm_evm.executionEnv.depth + 1) evm_evm.executionEnv.header
           evm_evm.executionEnv.blobVersionedHashes evm_evm.executionEnv.blocks
-          (callPerm && evm_evm.executionEnv.perm))
+          (callPerm && evm_evm.executionEnv.perm) evm_evm.executionEnv.frameTx)
     (hAccounts : evm_evm.accountMap = evm_stele.accountMap)
     (hOriginalAccounts : evm_evm.σ₀ = evm_stele.σ₀)
     (hEnv : evm_stele.executionEnv = evm_evm.executionEnv) :
@@ -698,7 +698,7 @@ theorem callMade_accountMapEq_with_substate {cfg : Config}
           (mem.readWithPadding inOff.toNat inSize.toNat)
           (evm_stele.executionEnv.depth + 1) evm_stele.executionEnv.header
           evm_stele.executionEnv.blobVersionedHashes evm_stele.executionEnv.blocks
-          (callPerm && evm_stele.executionEnv.perm) := by
+          (callPerm && evm_stele.executionEnv.perm) evm_stele.executionEnv.frameTx := by
     rw [← hAccounts, ← hOriginalAccounts, hEnv]
     exact hΘ
   have hdepthStele : evm_stele.executionEnv.depth ≠ 1024 := by
@@ -766,9 +766,9 @@ theorem toExecute_ecrecover_precompile {fork : Fork} (σ : AccountMap) :
     cases fork <;> decide
   rw [if_pos hmem]
 
-theorem ecrecover_output_size (σ : AccountMap) (g : UInt256) (A : Substate)
+theorem ecrecover_output_size {fork : Fork} (σ : AccountMap) (g : UInt256) (A : Substate)
     (I : ExecutionEnv) :
-    let r := Ξ_ECREC σ g A I
+    let r := Ξ_ECREC fork σ g A I
     r.2.2.2.size = 0 ∨ r.2.2.2.size = 32 := by
   unfold Ξ_ECREC
   dsimp
@@ -779,22 +779,29 @@ theorem ecrecover_output_size (σ : AccountMap) (g : UInt256) (A : Substate)
     · left
       rfl
     · split
-      · right
-        rw [ByteArray.size_append]
-        rw [ByteArray_zeroes_size]
-        rw [ByteArray.size_extract]
-        rw [keccak_size]
-        decide
       · left
         rfl
+      · split
+        · right
+          rw [ByteArray.size_append, ByteArray_zeroes_size, ByteArray.size_extract, keccak_size]
+          decide
+        · split
+          · left
+            rfl
+          · split
+            · right
+              rw [ByteArray.size_append, ByteArray_zeroes_size, ByteArray.size_extract, keccak_size]
+              decide
+            · left
+              rfl
 
 theorem staticcallTheta_ecrecover_output_size {fork : Ethereum.Fork}
-    {blobVersionedHashes blocks σ σ₀ A_in r s g p v v' d e H w σ' g' A' z o}
+    {blobVersionedHashes blocks σ σ₀ A_in r s g p v v' d e H w frameTx σ' g' A' z o}
     (hΘ : (σ', g', A', z, o) =
       Θ fork σ σ₀ A_in r s
         (AccountAddress.ofUInt256 (⟨1⟩ : UInt256))
           (toExecute fork σ (AccountAddress.ofUInt256 (⟨1⟩ : UInt256)))
-          g p v v' d e H blobVersionedHashes blocks w) :
+          g p v v' d e H blobVersionedHashes blocks w frameTx) :
     o.size = 0 ∨ o.size = 32 := by
   have hpre : toExecute fork σ (AccountAddress.ofUInt256 (⟨1⟩ : UInt256)) =
       ToExecute.Precompiled (AccountAddress.ofUInt256 (⟨1⟩ : UInt256)) := by
@@ -807,7 +814,7 @@ theorem staticcallTheta_ecrecover_output_size {fork : Ethereum.Fork}
         (Θ fork σ σ₀ A_in r s
           (AccountAddress.ofUInt256 (⟨1⟩ : UInt256))
           (toExecute fork σ (AccountAddress.ofUInt256 (⟨1⟩ : UInt256)))
-          g p v v' d e H blobVersionedHashes blocks w).2.2.2.2.size := by
+          g p v v' d e H blobVersionedHashes blocks w frameTx).2.2.2.2.size := by
     simpa using hout
   rw [hout']
   unfold Θ

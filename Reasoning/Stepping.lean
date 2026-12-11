@@ -1,6 +1,7 @@
 import Stele.Refine
 import Ethereum.Theory.ProgressLemmas
 import Ethereum.Theory.OpcodeLemmas
+import Ethereum.Theory.HegotaLemmas
 
 variable {fork : Ethereum.Fork}
 
@@ -2794,6 +2795,412 @@ theorem selfbalance_xstep {s : State} {code : ByteArray} {pcv : UInt256} {rest :
   have hov' : ¬ (s.machineState.stack.length - 0 + 1 > 1024) := by rw [hstk]; omega
   rw [← hcode, step_selfbalance s hd, if_neg hov']
   simp only [GasConstants.Glow, stSelfbalance]
+
+/-! ### Hegota opcodes (EIP-8141 `TXPARAM`, `FRAMEPARAM`, `HASCLAIM`, `APPROVE`; EIP-7851 `SETSELFDELEGATE`) -/
+
+/-- Successor state for `Gbase = 2` stack-replacing opcodes (`TXPARAM`, `FRAMEPARAM`). -/
+def stBaseOp (s : State) (val : UInt256) (t : List UInt256) : State :=
+  { s with machineState := { s.machineState with
+      pc := s.machineState.pc + ⟨1⟩,
+      stack := val :: t,
+      execLength := s.machineState.execLength + 1,
+      gasAvailable := s.machineState.gasAvailable.subNat 2 } }
+
+/-- Successor state for `TXPARAM` (`0xb0`, cost `Gbase = 2`, pops `param`, pushes `val`). -/
+abbrev stTxParam := stBaseOp
+
+theorem txparam_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
+    {pcv param val : UInt256} {t : List UInt256}
+    (hcode : s.executionEnv.code = code) (hpc : s.machineState.pc = pcv)
+    (hfork : fork ≥ .hegota)
+    (hftx : s.executionEnv.frameTx = some ftx)
+    (hdec : decode code pcv = some (.TXPARAM, .none))
+    (hstk : s.machineState.stack = param :: t)
+    (hval : ftx.txParam s.executionEnv.blobVersionedHashes.length s.substate.stateGasLeft param = some val)
+    (hov : t.length + 1 ≤ 1024) :
+    Xstep fork (D_J code 0) s
+      = (if s.machineState.gasAvailable.toNat < 2 then .error .OutOfGass
+         else .ok (stTxParam s val t, .none)) := by
+  have hd : decode s.executionEnv.code s.machineState.pc = some (.TXPARAM, .none) := by
+    rw [hcode, hpc]; exact hdec
+  have h8141 : fork.spec.eip8141 = true := Fork.eip8141_of_hegota_le hfork
+  rw [← hcode, step_txparam s ftx hd h8141 hftx, hstk]
+  have hov' : ¬ ((param :: t).length - 1 + 1 > 1024) := by simp only [List.length_cons]; omega
+  simp only [if_neg hov', hval, GasConstants.Gbase, stTxParam, stBaseOp]
+
+/-- Successor state for `FRAMEPARAM` (`0xb3`, cost `Gbase = 2`, pops `frameIndex, param`, pushes `val`). -/
+abbrev stFrameParam := stBaseOp
+
+theorem frameparam_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
+    {pcv frameIndex param val : UInt256} {t : List UInt256}
+    (hcode : s.executionEnv.code = code) (hpc : s.machineState.pc = pcv)
+    (hfork : fork ≥ .hegota)
+    (hftx : s.executionEnv.frameTx = some ftx)
+    (hdec : decode code pcv = some (.FRAMEPARAM, .none))
+    (hstk : s.machineState.stack = frameIndex :: param :: t)
+    (hval : ftx.frameParam frameIndex param = some val)
+    (hov : t.length + 1 ≤ 1024) :
+    Xstep fork (D_J code 0) s
+      = (if s.machineState.gasAvailable.toNat < 2 then .error .OutOfGass
+         else .ok (stFrameParam s val t, .none)) := by
+  have hd : decode s.executionEnv.code s.machineState.pc = some (.FRAMEPARAM, .none) := by
+    rw [hcode, hpc]; exact hdec
+  have h8141 : fork.spec.eip8141 = true := Fork.eip8141_of_hegota_le hfork
+  rw [← hcode, step_frameparam s ftx hd h8141 hftx, hstk]
+  have hov' : ¬ ((frameIndex :: param :: t).length - 2 + 1 > 1024) := by
+    simp only [List.length_cons]; omega
+  simp only [if_neg hov', hval, GasConstants.Gbase, stFrameParam, stBaseOp]
+
+/-- Successor state for `HASCLAIM` (`0xb4`, cost `Gverylow = 3`, pops `verifier, key, msg`, pushes `val`). -/
+abbrev stHasClaim := stBinop
+
+theorem hasclaim_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
+    {pcv verifier key msg val : UInt256} {t : List UInt256}
+    (hcode : s.executionEnv.code = code) (hpc : s.machineState.pc = pcv)
+    (hfork : fork ≥ .hegota)
+    (hftx : s.executionEnv.frameTx = some ftx)
+    (hdec : decode code pcv = some (.HASCLAIM, .none))
+    (hstk : s.machineState.stack = verifier :: key :: msg :: t)
+    (hval : ftx.hasClaim verifier key msg = some val)
+    (hov : t.length + 1 ≤ 1024) :
+    Xstep fork (D_J code 0) s
+      = (if s.machineState.gasAvailable.toNat < 3 then .error .OutOfGass
+         else .ok (stHasClaim s val t, .none)) := by
+  have hd : decode s.executionEnv.code s.machineState.pc = some (.HASCLAIM, .none) := by
+    rw [hcode, hpc]; exact hdec
+  have h8141 : fork.spec.eip8141 = true := Fork.eip8141_of_hegota_le hfork
+  rw [← hcode, step_hasclaim s ftx hd h8141 hftx, hstk]
+  have hov' : ¬ ((verifier :: key :: msg :: t).length - 3 + 1 > 1024) := by
+    simp only [List.length_cons]; omega
+  simp only [if_neg hov', hval, GasConstants.Gverylow, stHasClaim, stBinop]
+
+/-- Successor state for official halting EIP-7851 `SETSELFDELEGATE` (`0xa7`, `δ=1, α=0`,
+    cost `Csetselfdelegate s`, halts frame with empty return data and records pending delegation). -/
+def stSetSelfDelegate (s : State) (delegateWord : UInt256) (t : List UInt256) : State :=
+  let delegateAddr := AccountAddress.ofUInt256 delegateWord
+  { s with
+      substate.pendingDelegations :=
+        s.substate.pendingDelegations.insert s.executionEnv.codeOwner delegateAddr,
+      machineState := { s.machineState with
+        pc := s.machineState.pc + ⟨1⟩,
+        stack := t,
+        execLength := s.machineState.execLength + 1,
+        gasAvailable := s.machineState.gasAvailable.subNat (Csetselfdelegate s) } }
+
+theorem setselfdelegate_xstep {s : State} {code : ByteArray}
+    {pcv delegateWord : UInt256} {t : List UInt256}
+    (hcode : s.executionEnv.code = code) (hpc : s.machineState.pc = pcv)
+    (hfork : fork ≥ .hegota)
+    (hdec : decode code pcv = some (.SETSELFDELEGATE, .none))
+    (hperm : s.executionEnv.perm = true)
+    (hnotproof : (s.executionEnv.frameTx.map FrameTxContext.isProofFrame).getD false = false)
+    (hdel : isDelegationIndicator ((s.lookupAccount s.executionEnv.codeOwner).option .empty (·.code)) = true)
+    (hnz : (AccountAddress.ofUInt256 delegateWord).val ≠ 0)
+    (hstk : s.machineState.stack = delegateWord :: t)
+    (hov : t.length ≤ 1024) :
+    Xstep fork (D_J code 0) s
+      = (if s.machineState.gasAvailable.toNat < Csetselfdelegate s
+         then .error .OutOfGass
+         else .ok (stSetSelfDelegate s delegateWord t, .some (.success, ByteArray.empty))) := by
+  have hd : decode s.executionEnv.code s.machineState.pc = some (.SETSELFDELEGATE, .none) := by
+    rw [hcode, hpc]; exact hdec
+  have h7851 : fork.spec.eip7851 = true := Fork.eip7851_of_hegota_le hfork
+  have hov' : ¬ ((delegateWord :: t).length - 1 + 0 > 1024) := by
+    simp only [List.length_cons]; omega
+  have hpermF : (¬ s.executionEnv.perm = true) = False := eq_false (by simp [hperm])
+  have hnzF : ((AccountAddress.ofUInt256 delegateWord).val == 0) = false :=
+    beq_false_of_ne hnz
+  have hraw := step_setselfdelegate s hd h7851
+  rw [← hcode, hraw]
+  simp only [hstk, hov', if_false, hpermF, hnotproof, Bool.false_eq_true, hdel,
+    Bool.not_true, hnzF, Bool.false_or, stSetSelfDelegate]
+
+theorem setselfdelegate_xstep_static {s : State} {code : ByteArray}
+    {pcv delegateWord : UInt256} {t : List UInt256}
+    (hcode : s.executionEnv.code = code) (hpc : s.machineState.pc = pcv)
+    (hfork : fork ≥ .hegota)
+    (hdec : decode code pcv = some (.SETSELFDELEGATE, .none))
+    (hperm : s.executionEnv.perm = false)
+    (hstk : s.machineState.stack = delegateWord :: t)
+    (hov : t.length ≤ 1024) :
+    Xstep fork (D_J code 0) s
+      = (if s.machineState.gasAvailable.toNat < Csetselfdelegate s
+         then .error .OutOfGass else .error .StaticModeViolation) := by
+  have hd : decode s.executionEnv.code s.machineState.pc = some (.SETSELFDELEGATE, .none) := by
+    rw [hcode, hpc]; exact hdec
+  have h7851 : fork.spec.eip7851 = true := Fork.eip7851_of_hegota_le hfork
+  have hov' : ¬ ((delegateWord :: t).length - 1 + 0 > 1024) := by
+    simp only [List.length_cons]; omega
+  have hpermT : (¬ s.executionEnv.perm = true) = True := eq_true (by simp [hperm])
+  have hraw := step_setselfdelegate s hd h7851
+  rw [← hcode, hraw]
+  simp only [hstk, hov', if_false, hpermT, if_true]
+
+/-- Successor state for `APPROVE` with scope `0x2` (execution approval). -/
+def stApproveExec (s : State) (offset length : UInt256) (t : List UInt256) : State :=
+  let data := s.machineState.memory.readWithPadding offset.toNat length.toNat
+  { s with
+    substate.approval := { s.substate.approval with senderApproved := true }
+    machineState.stack := t
+    machineState.gasAvailable := s.machineState.gasAvailable.subNat (memoryExpansionCost s .APPROVE)
+    machineState.pc := s.machineState.pc + ⟨1⟩
+    machineState.execLength := s.machineState.execLength + 1
+    machineState.activeWords :=
+      .ofNat (MachineState.M s.machineState.activeWords.toNat offset.toNat length.toNat)
+    machineState.H_return := data
+    machineState.H_revert := false }
+
+theorem approve_exec_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
+    {frame : FrameInfo} {pcv offset length : UInt256} {t : List UInt256}
+    (hcode : s.executionEnv.code = code) (hpc : s.machineState.pc = pcv)
+    (hfork : fork ≥ .hegota)
+    (hftx : s.executionEnv.frameTx = some ftx)
+    (hframe : ftx.currentFrame? = some frame)
+    (hnotproof : frame.mode ≠ .proof)
+    (hdec : decode code pcv = some (.APPROVE, .none))
+    (hstk : s.machineState.stack = offset :: length :: APPROVE_EXECUTION :: t)
+    (htarget : s.executionEnv.codeOwner = frame.resolvedTarget)
+    (hallowed : UInt256.land APPROVE_EXECUTION (UInt256.lnot (UInt256.land frame.flags APPROVE_SCOPE_MASK)) = ⟨0⟩)
+    (hnotapp : s.substate.approval.senderApproved = false)
+    (hsender : frame.resolvedTarget = ftx.sender)
+    (hov : t.length ≤ 1024) :
+    Xstep fork (D_J code 0) s
+      = (if s.machineState.gasAvailable.toNat < memoryExpansionCost s .APPROVE
+         then .error .OutOfGass
+         else .ok (stApproveExec s offset length t,
+           .some (.success, s.machineState.memory.readWithPadding offset.toNat length.toNat))) := by
+  have hd : decode s.executionEnv.code s.machineState.pc = some (.APPROVE, .none) := by
+    rw [hcode, hpc]; exact hdec
+  have h8141 : fork.spec.eip8141 = true := Fork.eip8141_of_hegota_le hfork
+  rw [← hcode, step_approve_exec hd h8141 hftx hframe hnotproof hstk htarget hallowed hnotapp hsender]
+  have hov' : ¬ (t.length > 1024) := by omega
+  simp only [if_neg hov', stApproveExec]
+
+/-- Successor state for `APPROVE` with scope `0x1` (payment approval). -/
+def stApprovePayment (s : State) (ftx : FrameTxContext) (frame : FrameInfo)
+    (offset length : UInt256) (t : List UInt256) : State :=
+  let data := s.machineState.memory.readWithPadding offset.toNat length.toNat
+  let needCreate := Ethereum.State.dead s.accountMap ftx.sender
+  let stateGasLeft' :=
+    if needCreate then s.substate.stateGasLeft - APPROVE_NEW_ACCOUNT_STATE_GAS
+    else s.substate.stateGasLeft
+  { s with
+    accountMap := applyApprovePayment s.accountMap ftx.sender frame.resolvedTarget ftx.maxCost
+    substate.approval := { s.substate.approval with payer := some frame.resolvedTarget }
+    substate.stateGasLeft := stateGasLeft'
+    machineState.stack := t
+    machineState.gasAvailable := s.machineState.gasAvailable.subNat (memoryExpansionCost s .APPROVE)
+    machineState.pc := s.machineState.pc + ⟨1⟩
+    machineState.execLength := s.machineState.execLength + 1
+    machineState.activeWords :=
+      .ofNat (MachineState.M s.machineState.activeWords.toNat offset.toNat length.toNat)
+    machineState.H_return := data
+    machineState.H_revert := false }
+
+theorem approve_payment_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
+    {frame : FrameInfo} {pcv offset length : UInt256} {t : List UInt256}
+    (hcode : s.executionEnv.code = code) (hpc : s.machineState.pc = pcv)
+    (hfork : fork ≥ .hegota)
+    (hftx : s.executionEnv.frameTx = some ftx)
+    (hframe : ftx.currentFrame? = some frame)
+    (hnotproof : frame.mode ≠ .proof)
+    (hdec : decode code pcv = some (.APPROVE, .none))
+    (hstk : s.machineState.stack = offset :: length :: APPROVE_PAYMENT :: t)
+    (htarget : s.executionEnv.codeOwner = frame.resolvedTarget)
+    (hallowed : UInt256.land APPROVE_PAYMENT (UInt256.lnot (UInt256.land frame.flags APPROVE_SCOPE_MASK)) = ⟨0⟩)
+    (hnopayer : s.substate.approval.payer = none)
+    (happ : s.substate.approval.senderApproved = true)
+    (hbal : ¬ (s.lookupAccount frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)
+    (hsg : Ethereum.State.dead s.accountMap ftx.sender = true →
+      APPROVE_NEW_ACCOUNT_STATE_GAS ≤ s.substate.stateGasLeft)
+    (hov : t.length ≤ 1024) :
+    Xstep fork (D_J code 0) s
+      = (if s.machineState.gasAvailable.toNat < memoryExpansionCost s .APPROVE
+         then .error .OutOfGass
+         else .ok (stApprovePayment s ftx frame offset length t,
+           .some (.success, s.machineState.memory.readWithPadding offset.toNat length.toNat))) := by
+  have hd : decode s.executionEnv.code s.machineState.pc = some (.APPROVE, .none) := by
+    rw [hcode, hpc]; exact hdec
+  have h8141 : fork.spec.eip8141 = true := Fork.eip8141_of_hegota_le hfork
+  rw [← hcode, step_approve_payment hd h8141 hftx hframe hnotproof hstk htarget hallowed hnopayer happ hbal hsg]
+  have hov' : ¬ (t.length > 1024) := by omega
+  simp only [if_neg hov', stApprovePayment]
+
+/-- Successor state for `APPROVE` with scope `0x3` (execution + payment approval). -/
+def stApproveExecAndPayment (s : State) (ftx : FrameTxContext) (frame : FrameInfo)
+    (offset length : UInt256) (t : List UInt256) : State :=
+  let data := s.machineState.memory.readWithPadding offset.toNat length.toNat
+  let needCreate := Ethereum.State.dead s.accountMap ftx.sender
+  let stateGasLeft' :=
+    if needCreate then s.substate.stateGasLeft - APPROVE_NEW_ACCOUNT_STATE_GAS
+    else s.substate.stateGasLeft
+  { s with
+    accountMap := applyApprovePayment s.accountMap ftx.sender frame.resolvedTarget ftx.maxCost
+    substate.approval := { senderApproved := true, payer := some frame.resolvedTarget }
+    substate.stateGasLeft := stateGasLeft'
+    machineState.stack := t
+    machineState.gasAvailable := s.machineState.gasAvailable.subNat (memoryExpansionCost s .APPROVE)
+    machineState.pc := s.machineState.pc + ⟨1⟩
+    machineState.execLength := s.machineState.execLength + 1
+    machineState.activeWords :=
+      .ofNat (MachineState.M s.machineState.activeWords.toNat offset.toNat length.toNat)
+    machineState.H_return := data
+    machineState.H_revert := false }
+
+theorem approve_exec_and_payment_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
+    {frame : FrameInfo} {pcv offset length : UInt256} {t : List UInt256}
+    (hcode : s.executionEnv.code = code) (hpc : s.machineState.pc = pcv)
+    (hfork : fork ≥ .hegota)
+    (hftx : s.executionEnv.frameTx = some ftx)
+    (hframe : ftx.currentFrame? = some frame)
+    (hnotproof : frame.mode ≠ .proof)
+    (hdec : decode code pcv = some (.APPROVE, .none))
+    (hstk : s.machineState.stack = offset :: length :: APPROVE_EXECUTION_AND_PAYMENT :: t)
+    (htarget : s.executionEnv.codeOwner = frame.resolvedTarget)
+    (hallowed : UInt256.land APPROVE_EXECUTION_AND_PAYMENT (UInt256.lnot (UInt256.land frame.flags APPROVE_SCOPE_MASK)) = ⟨0⟩)
+    (hnotapp : s.substate.approval.senderApproved = false)
+    (hnopayer : s.substate.approval.payer = none)
+    (hsender : frame.resolvedTarget = ftx.sender)
+    (hbal : ¬ (s.lookupAccount frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)
+    (hsg : Ethereum.State.dead s.accountMap ftx.sender = true →
+      APPROVE_NEW_ACCOUNT_STATE_GAS ≤ s.substate.stateGasLeft)
+    (hov : t.length ≤ 1024) :
+    Xstep fork (D_J code 0) s
+      = (if s.machineState.gasAvailable.toNat < memoryExpansionCost s .APPROVE
+         then .error .OutOfGass
+         else .ok (stApproveExecAndPayment s ftx frame offset length t,
+           .some (.success, s.machineState.memory.readWithPadding offset.toNat length.toNat))) := by
+  have hd : decode s.executionEnv.code s.machineState.pc = some (.APPROVE, .none) := by
+    rw [hcode, hpc]; exact hdec
+  have h8141 : fork.spec.eip8141 = true := Fork.eip8141_of_hegota_le hfork
+  rw [← hcode, step_approve_exec_and_payment hd h8141 hftx hframe hnotproof hstk htarget hallowed
+    hnotapp hnopayer hsender hbal hsg]
+  have hov' : ¬ (t.length > 1024) := by omega
+  simp only [if_neg hov', stApproveExecAndPayment]
+
+/-- Successor state for `APPROVE` reverting with empty output on an approval-guard failure. -/
+def stApproveRevert (s : State) (offset length : UInt256) (t : List UInt256) : State :=
+  { s with
+    machineState.stack := t
+    machineState.gasAvailable := s.machineState.gasAvailable.subNat (memoryExpansionCost s .APPROVE)
+    machineState.pc := s.machineState.pc + ⟨1⟩
+    machineState.execLength := s.machineState.execLength + 1
+    machineState.activeWords :=
+      .ofNat (MachineState.M s.machineState.activeWords.toNat offset.toNat length.toNat)
+    machineState.H_return := .empty
+    machineState.H_revert := true }
+
+theorem approve_revert_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
+    {frame : FrameInfo} {pcv offset length scope : UInt256} {t : List UInt256}
+    (hcode : s.executionEnv.code = code) (hpc : s.machineState.pc = pcv)
+    (hfork : fork ≥ .hegota)
+    (hftx : s.executionEnv.frameTx = some ftx)
+    (hframe : ftx.currentFrame? = some frame)
+    (hnotproof : frame.mode ≠ .proof)
+    (hdec : decode code pcv = some (.APPROVE, .none))
+    (hstk : s.machineState.stack = offset :: length :: scope :: t)
+    (hguard :
+      s.executionEnv.codeOwner ≠ frame.resolvedTarget ∨
+      scope = ⟨0⟩ ∨
+      ¬ approveScopeAllowed frame.flags scope ∨
+      (scope = APPROVE_EXECUTION ∧
+        (s.substate.approval.senderApproved = true ∨ frame.resolvedTarget ≠ ftx.sender)) ∨
+      (scope = APPROVE_PAYMENT ∧
+        (s.substate.approval.payer.isSome = true ∨
+          s.substate.approval.senderApproved = false ∨
+          (s.lookupAccount frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)) ∨
+      (scope = APPROVE_EXECUTION_AND_PAYMENT ∧
+        (s.substate.approval.senderApproved = true ∨
+          s.substate.approval.payer.isSome = true ∨
+          frame.resolvedTarget ≠ ftx.sender ∨
+          (s.lookupAccount frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)) ∨
+      (scope ≠ APPROVE_EXECUTION ∧ scope ≠ APPROVE_PAYMENT ∧ scope ≠ APPROVE_EXECUTION_AND_PAYMENT))
+    (hov : t.length ≤ 1024) :
+    Xstep fork (D_J code 0) s
+      = (if s.machineState.gasAvailable.toNat < memoryExpansionCost s .APPROVE
+         then .error .OutOfGass
+         else .ok (stApproveRevert s offset length t, .some (.revert, ByteArray.empty))) := by
+  have hd : decode s.executionEnv.code s.machineState.pc = some (.APPROVE, .none) := by
+    rw [hcode, hpc]; exact hdec
+  have h8141 : fork.spec.eip8141 = true := Fork.eip8141_of_hegota_le hfork
+  rw [← hcode, step_approve_revert hd h8141 hftx hframe hnotproof hstk hguard]
+  have hov' : ¬ (t.length > 1024) := by omega
+  simp only [if_neg hov', stApproveRevert]
+
+theorem approve_state_gas_oog_xstep {s : State} {code : ByteArray} {ftx : FrameTxContext}
+    {frame : FrameInfo} {pcv offset length scope : UInt256} {t : List UInt256}
+    (hcode : s.executionEnv.code = code) (hpc : s.machineState.pc = pcv)
+    (hfork : fork ≥ .hegota)
+    (hftx : s.executionEnv.frameTx = some ftx)
+    (hframe : ftx.currentFrame? = some frame)
+    (hnotproof : frame.mode ≠ .proof)
+    (hdec : decode code pcv = some (.APPROVE, .none))
+    (hstk : s.machineState.stack = offset :: length :: scope :: t)
+    (htarget : s.executionEnv.codeOwner = frame.resolvedTarget)
+    (hallowed : approveScopeAllowed frame.flags scope)
+    (hpay :
+      (scope = APPROVE_PAYMENT ∧
+        s.substate.approval.payer = none ∧
+        s.substate.approval.senderApproved = true) ∨
+      (scope = APPROVE_EXECUTION_AND_PAYMENT ∧
+        s.substate.approval.senderApproved = false ∧
+        s.substate.approval.payer = none ∧
+        frame.resolvedTarget = ftx.sender))
+    (hbal : ¬ (s.lookupAccount frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)
+    (hdead : Ethereum.State.dead s.accountMap ftx.sender = true)
+    (hsg : s.substate.stateGasLeft < APPROVE_NEW_ACCOUNT_STATE_GAS)
+    (hov : t.length ≤ 1024) :
+    Xstep fork (D_J code 0) s = .error .OutOfGass := by
+  have hd : decode s.executionEnv.code s.machineState.pc = some (.APPROVE, .none) := by
+    rw [hcode, hpc]; exact hdec
+  have h8141 : fork.spec.eip8141 = true := Fork.eip8141_of_hegota_le hfork
+  rw [← hcode]
+  exact step_approve_state_gas_oog hd h8141 hftx hframe hnotproof hstk htarget
+    hallowed hpay hbal hdead hsg hov
+
+/-- EIP-8151 helper: on Hegota+, if `ecRecover` recovers an account with an EIP-7851
+    ECDSA-disabled delegation indicator (`0xef0101 || target`) and no transient-storage vouch,
+    `Ξ_ECREC` returns `.empty` while charging the code-check gas and warming `recovered`. -/
+theorem ecrec_eip8151_disabled_delegation_rejected
+    {σ : AccountMap} {g : UInt256} {A : Substate} {I : ExecutionEnv}
+    {pubKey : ByteArray} {target : AccountAddress}
+    (hfork : fork ≥ .hegota)
+    (hgas : 3000 + eip8151CodeCheckCost A
+      (AccountAddress.ofNat (fromByteArrayBigEndian ((KEC pubKey).extract 12 32))) ≤ g.toNat)
+    (hv_ge : 27 ≤ fromByteArrayBigEndian (I.calldata.readBytes 32 32))
+    (hv_le : fromByteArrayBigEndian (I.calldata.readBytes 32 32) ≤ 28)
+    (hr_pos : fromByteArrayBigEndian (I.calldata.readBytes 64 32) ≠ 0)
+    (hr_lt : fromByteArrayBigEndian (I.calldata.readBytes 64 32) < secp256k1n)
+    (hs_pos : fromByteArrayBigEndian (I.calldata.readBytes 96 32) ≠ 0)
+    (hs_lt : fromByteArrayBigEndian (I.calldata.readBytes 96 32) < secp256k1n)
+    (hrec : ECDSARECOVER (I.calldata.readBytes 0 32)
+      ⟨#[.ofNat (fromByteArrayBigEndian (I.calldata.readBytes 32 32)) - 27]⟩
+      (I.calldata.readBytes 64 32) (I.calldata.readBytes 96 32) = .ok pubKey)
+    {acc : Account}
+    (hacc : σ.get? (AccountAddress.ofNat (fromByteArrayBigEndian ((KEC pubKey).extract 12 32))) = some acc)
+    (hcode : acc.code = ecdsaDisabledDelegationIndicator target)
+    (hnovouch : eip8151IsVouched σ
+      (AccountAddress.ofNat (fromByteArrayBigEndian ((KEC pubKey).extract 12 32)))
+      (I.calldata.readBytes 0 32) (I.calldata.readBytes 32 32)
+      (I.calldata.readBytes 64 32) (I.calldata.readBytes 96 32) = false) :
+    let recovered := AccountAddress.ofNat (fromByteArrayBigEndian ((KEC pubKey).extract 12 32))
+    let extraCost := eip8151CodeCheckCost A recovered
+    Ξ_ECREC fork σ g A I =
+      (σ, g - .ofNat (3000 + extraCost),
+       { A with accessedAccounts := A.accessedAccounts.insert recovered }, .empty) := by
+  have h8151 : fork.spec.eip8151 = true := Fork.eip8151_of_hegota_le hfork
+  have hvalid :
+      ¬ (fromByteArrayBigEndian (I.calldata.readBytes 32 32) < 27 ||
+          28 < fromByteArrayBigEndian (I.calldata.readBytes 32 32) ||
+          fromByteArrayBigEndian (I.calldata.readBytes 64 32) = 0 ||
+          fromByteArrayBigEndian (I.calldata.readBytes 64 32) ≥ secp256k1n ||
+          fromByteArrayBigEndian (I.calldata.readBytes 96 32) = 0 ||
+          fromByteArrayBigEndian (I.calldata.readBytes 96 32) ≥ secp256k1n) = true := by
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or]
+    refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩ <;> omega
+  have hbase := ecrec_eip8151_outcome (σ := σ) (I := I) h8151 hvalid hrec hgas
+  have hnotperm := eip8151CodePermitted_disabled_delegation hacc hcode
+  simpa only [hnotperm, hnovouch, Bool.false_or, Bool.false_eq_true, ↓reduceIte] using hbase
 
 
 end Reasoning.Theory

@@ -71,6 +71,7 @@ inductive callViaEVM (fork : Ethereum.Fork) (evm : EVM.State) (target : EVM.Addr
             evm.executionEnv.blobVersionedHashes
             evm.executionEnv.blocks
             (perm && evm.executionEnv.perm) -- callee permission: inherited by CALL, cleared by STATICCALL
+            evm.executionEnv.frameTx
         )
 
       → evm' = { evm with accountMap := σ', substate := A' }
@@ -113,7 +114,8 @@ inductive delegateCallViaEVM (fork : Ethereum.Fork) (evm : EVM.State) (target : 
             evm.executionEnv.header
             evm.executionEnv.blobVersionedHashes
             evm.executionEnv.blocks
-            evm.executionEnv.perm)
+            evm.executionEnv.perm
+            evm.executionEnv.frameTx)
       → evm' = { evm with accountMap := σ', substate := A' }
       → evm.executionEnv.depth ≠ 1024
       → delegateCallViaEVM fork evm target calldata (z, evm', o)
@@ -176,7 +178,8 @@ inductive newViaEVM (fork : Ethereum.Fork) (cfg : Config) (evm : EVM.State)
             evm.executionEnv.header
             evm.executionEnv.blobVersionedHashes
             evm.executionEnv.blocks
-            evm.executionEnv.perm)      -- CREATE passes the caller's permission through
+            evm.executionEnv.perm
+            evm.executionEnv.frameTx)      -- CREATE passes the caller's permission through
       → evm' = { evm with accountMap := σ', substate := A' }
       → newViaEVM fork cfg evm name value args salt (addr, evm', z)
   | notCreated :

@@ -2116,8 +2116,9 @@ theorem Theta_returnedGas_le {fork : Ethereum.Fork}
     (σ σ₀ : AccountMap) (A : Substate)
     (s o r : AccountAddress) (c : ToExecute) (g p v v' : UInt256) (d : ByteArray)
     (e : Fin 1025) (H : BlockHeader) (blob : List ByteArray)
-    (blocks : ProcessedBlocks) (w : Bool) :
-    (Ethereum.EVM.Θ fork σ σ₀ A s o r c g p v v' d e H blob blocks w).2.1.toNat ≤ g.toNat := by
+    (blocks : ProcessedBlocks) (w : Bool)
+    (frameTx : Option FrameTxContext := none) :
+    (Ethereum.EVM.Θ fork σ σ₀ A s o r c g p v v' d e H blob blocks w frameTx).2.1.toNat ≤ g.toNat := by
   exact Ethereum.EVM.Theta_gas_le
 
 /-- `Θ` return data is word-size-bounded when the calldata supplied to `Θ` is word-size-bounded.
@@ -2127,11 +2128,12 @@ theorem Theta_returnData_size_lt {fork : Ethereum.Fork}
     (σ σ₀ : AccountMap) (A : Substate)
     (s o r : AccountAddress) (c : ToExecute) (g p v v' : UInt256) (d : ByteArray)
     (e : Fin 1025) (H : BlockHeader) (blob : List ByteArray)
-    (blocks : ProcessedBlocks) (w : Bool) (hd : d.size < UInt256.size) :
-    (Ethereum.EVM.Θ fork σ σ₀ A s o r c g p v v' d e H blob blocks w).2.2.2.2.size <
+    (blocks : ProcessedBlocks) (w : Bool) (frameTx : Option FrameTxContext := none)
+    (hd : d.size < UInt256.size) :
+    (Ethereum.EVM.Θ fork σ σ₀ A s o r c g p v v' d e H blob blocks w frameTx).2.2.2.2.size <
       UInt256.size :=
   Ethereum.EVM.theta_projection_output_size_lt_uint256 σ σ₀ A s o r c d
-    g p v v' e H blob blocks w hd
+    g p v v' e H blob blocks w frameTx hd
 
 /-- The gas-derived return-data bound in evmlean is strictly below `2^138`. -/
 theorem maxReturnDataSizeByGas_lt_2pow138 :
@@ -2143,28 +2145,28 @@ theorem Theta_returnData_size_lt_2pow138 {fork : Ethereum.Fork}
     (σ σ₀ : AccountMap) (A : Substate)
     (s o r : AccountAddress) (c : ToExecute) (g p v v' : UInt256) (d : ByteArray)
     (e : Fin 1025) (H : BlockHeader) (blob : List ByteArray)
-    (blocks : ProcessedBlocks) (w : Bool)
+    (blocks : ProcessedBlocks) (w : Bool) (frameTx : Option FrameTxContext := none)
     (hd : d.size ≤ Ethereum.EVM.maxReturnDataSizeByGas) :
-    (Ethereum.EVM.Θ fork σ σ₀ A s o r c g p v v' d e H blob blocks w).2.2.2.2.size <
+    (Ethereum.EVM.Θ fork σ σ₀ A s o r c g p v v' d e H blob blocks w frameTx).2.2.2.2.size <
       2 ^ 138 := by
   exact Nat.lt_of_le_of_lt
     (Ethereum.EVM.theta_projection_output_size_le_maxReturnDataSizeByGas
-      σ σ₀ A s o r c d g p v v' e H blob blocks w hd)
+      σ σ₀ A s o r c d g p v v' e H blob blocks w frameTx hd)
     maxReturnDataSizeByGas_lt_2pow138
 
 theorem Theta_returnData_size_lt_2pow138_of_eq {fork : Ethereum.Fork}
     (σ σ₀ : AccountMap) (A : Substate)
     (s o r : AccountAddress) (c : ToExecute) (g p v v' : UInt256) (d : ByteArray)
     (e : Fin 1025) (H : BlockHeader) (blob : List ByteArray)
-    (blocks : ProcessedBlocks) (w : Bool)
+    (blocks : ProcessedBlocks) (w : Bool) (frameTx : Option FrameTxContext := none)
     {σ' : AccountMap}
     {g' : UInt256} {A' : Substate} {z : Bool} {out : ByteArray}
     (hΘ : (σ', g', A', z, out) =
-      Ethereum.EVM.Θ fork σ σ₀ A s o r c g p v v' d e H blob blocks w)
+      Ethereum.EVM.Θ fork σ σ₀ A s o r c g p v v' d e H blob blocks w frameTx)
     (hd : d.size ≤ Ethereum.EVM.maxReturnDataSizeByGas) :
     out.size < 2 ^ 138 := by
   have htheta :=
-    Theta_returnData_size_lt_2pow138 (fork := fork) σ σ₀ A s o r c g p v v' d e H blob blocks w hd
+    Theta_returnData_size_lt_2pow138 (fork := fork) σ σ₀ A s o r c g p v v' d e H blob blocks w frameTx hd
   rw [← hΘ] at htheta
   simpa using htheta
 
@@ -3382,7 +3384,7 @@ theorem RD.call {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
           (AccountAddress.ofUInt256 (UInt256.ofNat ee.codeOwner)) ee.sender
           (AccountAddress.ofUInt256 target) (toExecute fork σ (AccountAddress.ofUInt256 target))
           callGas (UInt256.ofNat ee.gasPrice) ⟨0⟩ ⟨0⟩
-          (mem.readWithPadding inOffset.toNat inSize.toNat) (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm)
+          (mem.readWithPadding inOffset.toNat inSize.toNat) (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm ee.frameTx)
       ∧ RD fork code ee g s0 (pc + ⟨1⟩) ((if z then ⟨1⟩ else ⟨0⟩) :: t)
           (o.write 0 mem outOffset.toNat (min outSize (UInt256.ofNat o.size)).toNat)
           (UInt256.ofNat (MachineState.M (MachineState.M aw.toNat inOffset.toNat inSize.toNat)
@@ -3395,7 +3397,7 @@ theorem RD.call {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
     exact ⟨_, _, _, default, ⟨0⟩, k, C, ⟨_, _, rfl⟩,
       (by unfold RD; exact Or.inl hoog),
       (by
-        exact Theta_returnData_size_lt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+        exact Theta_returnData_size_lt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
           (Reasoning.Reach.readWithPadding_size_lt_uint256_of_word _ inOffset inSize))⟩
   · -- reach the CALL cursor `s`; reduce `step_call` (value 0, depth < 1024)
     have hd : decode s.executionEnv.code s.machineState.pc = some (.CALL, .none) := by
@@ -3424,7 +3426,7 @@ theorem RD.call {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
       exact ⟨_, _, _, default, ⟨0⟩, k, C, ⟨_, _, rfl⟩,
         (by unfold RD; exact Or.inl hXP),
         (by
-          exact Theta_returnData_size_lt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+          exact Theta_returnData_size_lt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
             (Reasoning.Reach.readWithPadding_size_lt_uint256_of_word _ inOffset inSize))⟩
     · -- success: SUCC is concrete in hXP.  Emit `Or.inr ⟨SUCC, …⟩` with field projections,
       -- the gas-refund arithmetic (`C' = g - SUCC.gas`), and the Θ-link by tuple-eta.
@@ -3435,13 +3437,13 @@ theorem RD.call {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
         { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength,
           gasAvailable := s.machineState.gasAvailable.subNat mc,
           activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-          returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hgc
+          returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hgc
       set G := Ccallgas fork (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target) { val := 0 } gasArg
         s.accountMap
         { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength + 1,
           gasAvailable := s.machineState.gasAvailable.subNat mc,
           activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-          returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hG
+          returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hG
       set cg := UInt256.ofNat G with hcg
       set ce := Cextra fork (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target) { val := 0 }
         s.accountMap s.substate with hce
@@ -3451,7 +3453,7 @@ theorem RD.call {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
         cg (UInt256.ofNat s.executionEnv.gasPrice) { val := 0 } { val := 0 }
         (s.machineState.memory.readWithPadding inOffset.toNat inSize.toNat) (s.executionEnv.depth + 1)
         s.executionEnv.header s.executionEnv.blobVersionedHashes s.executionEnv.blocks
-        s.executionEnv.perm with hθs
+        s.executionEnv.perm s.executionEnv.frameTx with hθs
       set gv := (s.machineState.gasAvailable.subNat mc).subNat (gc - θs.2.1.toNat) with hgv
       have hσ : s.accountMap = σ := hacc
       have hw1 : s.σ₀ = s0.σ₀ := hσ₀
@@ -3466,7 +3468,7 @@ theorem RD.call {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
           (AccountAddress.ofUInt256 target) (toExecute fork s.accountMap (AccountAddress.ofUInt256 target))
           cg (UInt256.ofNat s.executionEnv.gasPrice) { val := 0 } { val := 0 }
           (s.machineState.memory.readWithPadding inOffset.toNat inSize.toNat) (s.executionEnv.depth + 1)
-          s.executionEnv.header s.executionEnv.blobVersionedHashes s.executionEnv.blocks s.executionEnv.perm
+          s.executionEnv.header s.executionEnv.blobVersionedHashes s.executionEnv.blocks s.executionEnv.perm s.executionEnv.frameTx
       have hcgle : cg.toNat ≤ G := by
         have h : cg.toNat = G % UInt256.size := by rw [hcg]; rfl
         rw [h]; exact Nat.mod_le _ _
@@ -3534,7 +3536,7 @@ theorem RD.call {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
           (toExecute fork s.accountMap (AccountAddress.ofUInt256 target))
           (s.machineState.memory.readWithPadding inOffset.toNat inSize.toNat)
           cg (UInt256.ofNat s.executionEnv.gasPrice) { val := 0 } { val := 0 }
-          (s.executionEnv.depth + 1) s.executionEnv.header s.executionEnv.blobVersionedHashes s.executionEnv.blocks s.executionEnv.perm
+          (s.executionEnv.depth + 1) s.executionEnv.header s.executionEnv.blobVersionedHashes s.executionEnv.blocks s.executionEnv.perm s.executionEnv.frameTx
           (Reasoning.Reach.readWithPadding_size_lt_uint256_of_word _ inOffset inSize)
 
 /-- `RD.call` specialized to Solidity's empty-call-data / no-return-copy pattern.
@@ -3559,7 +3561,7 @@ theorem RD.callEmptyInOut {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s
           (AccountAddress.ofUInt256 (UInt256.ofNat ee.codeOwner)) ee.sender
           (AccountAddress.ofUInt256 target) (toExecute fork σ (AccountAddress.ofUInt256 target))
           callGas (UInt256.ofNat ee.gasPrice) ⟨0⟩ ⟨0⟩
-          ByteArray.empty (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm)
+          ByteArray.empty (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm ee.frameTx)
       ∧ RD fork code ee g s0 (pc + ⟨1⟩) ((if z then ⟨1⟩ else ⟨0⟩) :: t)
           mem
           (UInt256.ofNat (MachineState.M (MachineState.M aw.toNat inOffset.toNat
@@ -3580,7 +3582,7 @@ theorem RD.callEmptyInOut {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s
         (AccountAddress.ofUInt256 (UInt256.ofNat ee.codeOwner)) ee.sender
         (AccountAddress.ofUInt256 target) (toExecute fork σ (AccountAddress.ofUInt256 target))
         callGas (UInt256.ofNat ee.gasPrice) ⟨0⟩ ⟨0⟩
-        ByteArray.empty (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm := by
+        ByteArray.empty (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm ee.frameTx := by
     rcases hΘ with ⟨g'', A', hΘeq⟩
     refine ⟨g'', A', ?_⟩
     rw [hcd] at hΘeq
@@ -3614,7 +3616,7 @@ theorem RD.callValueMadeOr {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {
           (AccountAddress.ofUInt256 (UInt256.ofNat ee.codeOwner)) ee.sender
           (AccountAddress.ofUInt256 target) (toExecute fork σ (AccountAddress.ofUInt256 target))
           callGas (UInt256.ofNat ee.gasPrice) valueWord valueWord
-          (mem.readWithPadding inOffset.toNat inSize.toNat) (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm)
+          (mem.readWithPadding inOffset.toNat inSize.toNat) (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm ee.frameTx)
       ∧ RD fork code ee g s0 (pc + ⟨1⟩) ((if z then ⟨1⟩ else ⟨0⟩) :: t)
           (o.write 0 mem outOffset.toNat (min outSize (UInt256.ofNat o.size)).toNat)
           (UInt256.ofNat (MachineState.M (MachineState.M aw.toNat inOffset.toNat inSize.toNat)
@@ -3626,7 +3628,7 @@ theorem RD.callValueMadeOr {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {
   · exact ⟨_, _, _, default, ⟨0⟩, k, C, ⟨_, _, rfl⟩,
       (by unfold RD; exact Or.inl hoog),
       (by
-        exact Theta_returnData_size_lt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+        exact Theta_returnData_size_lt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
           (Reasoning.Reach.readWithPadding_size_lt_uint256_of_word _ inOffset inSize))⟩
   · have hd : decode s.executionEnv.code s.machineState.pc = some (.CALL, .none) := by
       rw [hcode, hpc]; exact hdec
@@ -3679,7 +3681,7 @@ theorem RD.callValueMadeOr {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {
     · exact ⟨_, _, _, default, ⟨0⟩, k, C, ⟨_, _, rfl⟩,
         (by unfold RD; exact Or.inl hXP),
         (by
-          exact Theta_returnData_size_lt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+          exact Theta_returnData_size_lt _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
             (Reasoning.Reach.readWithPadding_size_lt_uint256_of_word _ inOffset inSize))⟩
     · rename_i hP
       set mc := memoryExpansionCost s Operation.CALL with hmc
@@ -3688,13 +3690,13 @@ theorem RD.callValueMadeOr {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {
         { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength,
           gasAvailable := s.machineState.gasAvailable.subNat mc,
           activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-          returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hgc
+          returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hgc
       set G := Ccallgas fork (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target) valueWord
         gasArg s.accountMap
         { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength + 1,
           gasAvailable := s.machineState.gasAvailable.subNat mc,
           activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-          returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hG
+          returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hG
       set cg := UInt256.ofNat G with hcg
       set θs := Θ fork s.accountMap s.σ₀ (Ethereum.EVM.callSubstate fork s.accountMap (AccountAddress.ofUInt256 target) s.substate)
         (AccountAddress.ofUInt256 (UInt256.ofNat ↑s.executionEnv.codeOwner)) s.executionEnv.sender
@@ -3702,7 +3704,7 @@ theorem RD.callValueMadeOr {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {
         cg (UInt256.ofNat s.executionEnv.gasPrice) valueWord valueWord
         (s.machineState.memory.readWithPadding inOffset.toNat inSize.toNat) (s.executionEnv.depth + 1)
         s.executionEnv.header s.executionEnv.blobVersionedHashes s.executionEnv.blocks
-        s.executionEnv.perm with hθs
+        s.executionEnv.perm s.executionEnv.frameTx with hθs
       set gv := (s.machineState.gasAvailable.subNat mc).subNat (gc - θs.2.1.toNat) with hgv
       have hw1 : s.σ₀ = s0.σ₀ := hσ₀
       have hPle : mc + gc ≤ s.machineState.gasAvailable.toNat := Nat.le_of_not_lt hP
@@ -3714,7 +3716,7 @@ theorem RD.callValueMadeOr {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {
           (AccountAddress.ofUInt256 target) (toExecute fork s.accountMap (AccountAddress.ofUInt256 target))
           cg (UInt256.ofNat s.executionEnv.gasPrice) valueWord valueWord
           (s.machineState.memory.readWithPadding inOffset.toNat inSize.toNat) (s.executionEnv.depth + 1)
-          s.executionEnv.header s.executionEnv.blobVersionedHashes s.executionEnv.blocks s.executionEnv.perm
+          s.executionEnv.header s.executionEnv.blobVersionedHashes s.executionEnv.blocks s.executionEnv.perm s.executionEnv.frameTx
       have hcgle : cg.toNat ≤ G := by
         have h : cg.toNat = G % UInt256.size := by rw [hcg]; rfl
         rw [h]; exact Nat.mod_le _ _
@@ -3726,7 +3728,7 @@ theorem RD.callValueMadeOr {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {
             execLength := s.machineState.execLength + 1,
             gasAvailable := s.machineState.gasAvailable.subNat mc,
             activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-            returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+            returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
           s.substate
       have hgasN : s.machineState.gasAvailable.toNat = g.toNat - C := by
         rw [hgas, Sat256.subNat_toNat]
@@ -3773,7 +3775,7 @@ theorem RD.callValueMadeOr {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {
           (toExecute fork s.accountMap (AccountAddress.ofUInt256 target))
           (s.machineState.memory.readWithPadding inOffset.toNat inSize.toNat)
           cg (UInt256.ofNat s.executionEnv.gasPrice) valueWord valueWord
-          (s.executionEnv.depth + 1) s.executionEnv.header s.executionEnv.blobVersionedHashes s.executionEnv.blocks s.executionEnv.perm
+          (s.executionEnv.depth + 1) s.executionEnv.header s.executionEnv.blobVersionedHashes s.executionEnv.blocks s.executionEnv.perm s.executionEnv.frameTx
           (Reasoning.Reach.readWithPadding_size_lt_uint256_of_word _ inOffset inSize)
 
 /-- `RD.callValueMade` specialized to Solidity's empty-call-data / no-return-copy pattern. -/
@@ -3797,7 +3799,7 @@ theorem RD.callValueMade {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0
           (AccountAddress.ofUInt256 (UInt256.ofNat ee.codeOwner)) ee.sender
           (AccountAddress.ofUInt256 target) (toExecute fork σ (AccountAddress.ofUInt256 target))
           callGas (UInt256.ofNat ee.gasPrice) valueWord valueWord
-          (mem.readWithPadding inOffset.toNat inSize.toNat) (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm)
+          (mem.readWithPadding inOffset.toNat inSize.toNat) (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm ee.frameTx)
       ∧ RD fork code ee g s0 (pc + ⟨1⟩) ((if z then ⟨1⟩ else ⟨0⟩) :: t)
           (o.write 0 mem outOffset.toNat (min outSize (UInt256.ofNat o.size)).toNat)
           (UInt256.ofNat (MachineState.M (MachineState.M aw.toNat inOffset.toNat inSize.toNat)
@@ -3825,7 +3827,7 @@ theorem RD.callValueMadeEmptyInOutOr {code : ByteArray} {ee : ExecutionEnv} {g :
           (AccountAddress.ofUInt256 (UInt256.ofNat ee.codeOwner)) ee.sender
           (AccountAddress.ofUInt256 target) (toExecute fork σ (AccountAddress.ofUInt256 target))
           callGas (UInt256.ofNat ee.gasPrice) valueWord valueWord
-          ByteArray.empty (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm)
+          ByteArray.empty (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm ee.frameTx)
       ∧ RD fork code ee g s0 (pc + ⟨1⟩) ((if z then ⟨1⟩ else ⟨0⟩) :: t)
           mem
           (UInt256.ofNat (MachineState.M (MachineState.M aw.toNat inOffset.toNat
@@ -3846,7 +3848,7 @@ theorem RD.callValueMadeEmptyInOutOr {code : ByteArray} {ee : ExecutionEnv} {g :
         (AccountAddress.ofUInt256 (UInt256.ofNat ee.codeOwner)) ee.sender
         (AccountAddress.ofUInt256 target) (toExecute fork σ (AccountAddress.ofUInt256 target))
         callGas (UInt256.ofNat ee.gasPrice) valueWord valueWord
-        ByteArray.empty (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm := by
+        ByteArray.empty (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm ee.frameTx := by
     rcases hΘ with ⟨g'', A', hΘeq⟩
     refine ⟨g'', A', ?_⟩
     rw [hcd] at hΘeq
@@ -3877,7 +3879,7 @@ theorem RD.callValueMadeEmptyInOut {code : ByteArray} {ee : ExecutionEnv} {g : S
           (AccountAddress.ofUInt256 (UInt256.ofNat ee.codeOwner)) ee.sender
           (AccountAddress.ofUInt256 target) (toExecute fork σ (AccountAddress.ofUInt256 target))
           callGas (UInt256.ofNat ee.gasPrice) valueWord valueWord
-          ByteArray.empty (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm)
+          ByteArray.empty (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm ee.frameTx)
       ∧ RD fork code ee g s0 (pc + ⟨1⟩) ((if z then ⟨1⟩ else ⟨0⟩) :: t)
           mem
           (UInt256.ofNat (MachineState.M (MachineState.M aw.toNat inOffset.toNat
@@ -4017,7 +4019,7 @@ theorem RD.callValueInsufficientBalanceOr {code : ByteArray} {ee : ExecutionEnv}
         execLength := s.machineState.execLength,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate
       with hgc
     set G := Ccallgas fork (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target) value
       gasArg s.accountMap
@@ -4025,7 +4027,7 @@ theorem RD.callValueInsufficientBalanceOr {code : ByteArray} {ee : ExecutionEnv}
         execLength := s.machineState.execLength + 1,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate
       with hG
     set gv := (s.machineState.gasAvailable.subNat mc).subNat (gc - (UInt256.ofNat G).toNat)
       with hgv
@@ -4040,7 +4042,7 @@ theorem RD.callValueInsufficientBalanceOr {code : ByteArray} {ee : ExecutionEnv}
             execLength := s.machineState.execLength + 1,
             gasAvailable := s.machineState.gasAvailable.subNat mc,
             activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-            returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+            returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
           s.substate
       exact RD.callNoCallMade hXP hgas hk hC (Nat.le_of_not_lt hP) hGltgc hcode
         (by rw [hpc]) rfl hgv (by simp [hmem]) (by rw [haw]) rfl (by simp [hσ]) hee hσ₀
@@ -4117,13 +4119,13 @@ theorem RD.callValueDepthLimitOr {code : ByteArray} {ee : ExecutionEnv} {g : Sat
       { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hgc
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hgc
     set G := Ccallgas fork (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target) value gasArg
       s.accountMap
       { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength + 1,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hG
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hG
     set gv := (s.machineState.gasAvailable.subNat mc).subNat (gc - (UInt256.ofNat G).toNat) with hgv
     have hσ : s.accountMap = σ := hacc
     split at hXP
@@ -4137,7 +4139,7 @@ theorem RD.callValueDepthLimitOr {code : ByteArray} {ee : ExecutionEnv} {g : Sat
             execLength := s.machineState.execLength + 1,
             gasAvailable := s.machineState.gasAvailable.subNat mc,
             activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-            returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+            returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
           s.substate
       exact RD.callNoCallMade hXP hgas hk hC (Nat.le_of_not_lt hP) hGltgc hcode
         (by rw [hpc]) rfl hgv (by rw [hmem]) (by rw [haw]) rfl (by rw [hσ]) hee hσ₀
@@ -4209,13 +4211,13 @@ theorem RD.callDepthLimit {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s
       { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hgc
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hgc
     set G := Ccallgas fork (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 target) { val := 0 } gasArg
       s.accountMap
       { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength + 1,
         gasAvailable := s.machineState.gasAvailable.subNat mc,
         activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-        returnData := s.machineState.returnData, H_return := s.machineState.H_return } s.substate with hG
+        returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert } s.substate with hG
     set gv := (s.machineState.gasAvailable.subNat mc).subNat (gc - (UInt256.ofNat G).toNat) with hgv
     have hσ : s.accountMap = σ := hacc
     split at hXP
@@ -4229,7 +4231,7 @@ theorem RD.callDepthLimit {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s
             execLength := s.machineState.execLength + 1,
             gasAvailable := s.machineState.gasAvailable.subNat mc,
             activeWords := s.machineState.activeWords, memory := s.machineState.memory,
-            returnData := s.machineState.returnData, H_return := s.machineState.H_return }
+            returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
           s.substate
       exact RD.callNoCallMade hXP hgas hk hC (Nat.le_of_not_lt hP) hGltgc hcode
         (by rw [hpc]) rfl hgv (by rw [hmem]) (by rw [haw]) rfl (by rw [hσ]) hee hσ₀
@@ -5721,6 +5723,989 @@ theorem RD.selectorArmTakenPush2 {code : ByteArray} {ee : ExecutionEnv} {g : Sat
     RD fork code ee g s0 tgt (selWord :: rest) mem aw rdata acc (k + 5) (C + 22) :=
   h.selectorArmTaken hdup hpush4 heq hop hpushT hjumpi hb hjd hov
 
+/-! ## Hegota opcode reach combinators (`TXPARAM`, `FRAMEPARAM`, `HASCLAIM`, `SETSELFDELEGATE`, `APPROVE`) -/
+
+/-- `TXPARAM` lookup from `ExecutionEnv`, returning `none` for non-frame txs, `PROOF` mode,
+    or undefined parameter selectors. -/
+def txParamOpt (ee : ExecutionEnv) (stateGasLeft : ℕ) (param : UInt256) : Option UInt256 :=
+  ee.frameTx.bind fun ftx => ftx.txParam ee.blobVersionedHashes.length stateGasLeft param
+
+/-- `FRAMEPARAM` lookup from `ExecutionEnv`. -/
+def frameParamOpt (ee : ExecutionEnv) (frameIndex param : UInt256) : Option UInt256 :=
+  ee.frameTx.bind fun ftx => ftx.frameParam frameIndex param
+
+/-- `HASCLAIM` lookup from `ExecutionEnv`. -/
+def hasClaimOpt (ee : ExecutionEnv) (verifier key msg : UInt256) : Option UInt256 :=
+  ee.frameTx.bind fun ftx => ftx.hasClaim verifier key msg
+
+/-- Every `TXPARAM` selector other than `0x0B` (`state_gas_left`) is independent of `stateGasLeft`. -/
+theorem txParam_indep_stateGasLeft (ftx : FrameTxContext) (blobCount sg1 sg2 : ℕ) (param : UInt256)
+    (hp : param.toNat ≠ 0x0B) :
+    ftx.txParam blobCount sg1 param = ftx.txParam blobCount sg2 param := by
+  unfold FrameTxContext.txParam
+  cases ftx.isProofFrame
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    split <;> simp_all
+  · rfl
+
+/-- **TXPARAM** (`0xb0`) reach combinator for all substate-independent selectors (`param ≠ 0x0B`,
+    cost `Gbase = 2`, pc += 1). -/
+theorem RD.txparam {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {k C : ℕ}
+    {param : UInt256} {t : List UInt256}
+    (h : RD fork code ee g s0 pc (param :: t) mem aw rdata acc k C)
+    (hfork : fork ≥ .hegota)
+    (hp : param.toNat ≠ 0x0B)
+    (hvalid : (txParamOpt ee 0 param).isSome = true)
+    (hdec : decode code pc = some (.TXPARAM, .none)) (hov : t.length + 1 ≤ 1024) :
+    RD fork code ee g s0 (pc + ⟨1⟩) ((txParamOpt ee 0 param).getD ⟨0⟩ :: t) mem aw rdata acc (k + 1) (C + 2) := by
+  unfold RD at h ⊢
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, hrdata, hacc, hee, hσ₀⟩
+  · exact Or.inl hoog
+  · cases hftx_ee : ee.frameTx with
+    | none => simp [txParamOpt, hftx_ee] at hvalid
+    | some ftx =>
+      cases hval0 : ftx.txParam ee.blobVersionedHashes.length 0 param with
+      | none => simp [txParamOpt, hftx_ee, hval0] at hvalid
+      | some val =>
+        have hftx_s : s.executionEnv.frameTx = some ftx := by rw [hee]; exact hftx_ee
+        have hval_s :
+            ftx.txParam s.executionEnv.blobVersionedHashes.length s.substate.stateGasLeft param = some val := by
+          rw [hee, txParam_indep_stateGasLeft ftx ee.blobVersionedHashes.length s.substate.stateGasLeft 0 param hp]
+          exact hval0
+        have st := txparam_xstep hcode hpc hfork hftx_s hdec hstk hval_s hov
+        by_cases gg : g.toNat < C + 2
+        · exact Or.inl (hX.trans (stepOOG hgas st hk hC (by omega)))
+        · refine Or.inr ⟨stTxParam s val t,
+            hX.trans (stepContinue hgas st hk (Nat.not_lt.mp gg)), ?_, ?_, ?_, ?_, by omega, by omega,
+            ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · simp only [stBaseOp]; exact hcode
+          · simp only [stBaseOp]; rw [hpc]
+          · simp only [stBaseOp, txParamOpt, hftx_ee, Option.bind_some, hval0, Option.getD_some]
+          · simp only [stBaseOp]; rw [hgas, Sat256.subNat_sub_add_of_sub_sub]
+          · simp only [stBaseOp]; exact hmem
+          · simp only [stBaseOp]; exact haw
+          · simp only [stBaseOp]; exact hrdata
+          · simp only [stBaseOp]; exact hacc
+          · exact hee
+          · exact hσ₀
+
+/-- **FRAMEPARAM** (`0xb3`) reach combinator (cost `Gbase = 2`, pc += 1). -/
+theorem RD.frameparam {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {k C : ℕ}
+    {frameIndex param : UInt256} {t : List UInt256}
+    (h : RD fork code ee g s0 pc (frameIndex :: param :: t) mem aw rdata acc k C)
+    (hfork : fork ≥ .hegota)
+    (hvalid : (frameParamOpt ee frameIndex param).isSome = true)
+    (hdec : decode code pc = some (.FRAMEPARAM, .none)) (hov : t.length + 1 ≤ 1024) :
+    RD fork code ee g s0 (pc + ⟨1⟩) ((frameParamOpt ee frameIndex param).getD ⟨0⟩ :: t)
+      mem aw rdata acc (k + 1) (C + 2) := by
+  unfold RD at h ⊢
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, hrdata, hacc, hee, hσ₀⟩
+  · exact Or.inl hoog
+  · cases hftx_ee : ee.frameTx with
+    | none => simp [frameParamOpt, hftx_ee] at hvalid
+    | some ftx =>
+      cases hval0 : ftx.frameParam frameIndex param with
+      | none => simp [frameParamOpt, hftx_ee, hval0] at hvalid
+      | some val =>
+        have hftx_s : s.executionEnv.frameTx = some ftx := by rw [hee]; exact hftx_ee
+        have st := frameparam_xstep hcode hpc hfork hftx_s hdec hstk hval0 hov
+        by_cases gg : g.toNat < C + 2
+        · exact Or.inl (hX.trans (stepOOG hgas st hk hC (by omega)))
+        · refine Or.inr ⟨stFrameParam s val t,
+            hX.trans (stepContinue hgas st hk (Nat.not_lt.mp gg)), ?_, ?_, ?_, ?_, by omega, by omega,
+            ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · simp only [stBaseOp]; exact hcode
+          · simp only [stBaseOp]; rw [hpc]
+          · simp only [stBaseOp, frameParamOpt, hftx_ee, Option.bind_some, hval0, Option.getD_some]
+          · simp only [stBaseOp]; rw [hgas, Sat256.subNat_sub_add_of_sub_sub]
+          · simp only [stBaseOp]; exact hmem
+          · simp only [stBaseOp]; exact haw
+          · simp only [stBaseOp]; exact hrdata
+          · simp only [stBaseOp]; exact hacc
+          · exact hee
+          · exact hσ₀
+
+/-- **HASCLAIM** (`0xb4`) reach combinator (cost `Gverylow = 3`, pc += 1). -/
+theorem RD.hasclaim {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {k C : ℕ}
+    {verifier key msg : UInt256} {t : List UInt256}
+    (h : RD fork code ee g s0 pc (verifier :: key :: msg :: t) mem aw rdata acc k C)
+    (hfork : fork ≥ .hegota)
+    (hvalid : (hasClaimOpt ee verifier key msg).isSome = true)
+    (hdec : decode code pc = some (.HASCLAIM, .none)) (hov : t.length + 1 ≤ 1024) :
+    RD fork code ee g s0 (pc + ⟨1⟩) ((hasClaimOpt ee verifier key msg).getD ⟨0⟩ :: t)
+      mem aw rdata acc (k + 1) (C + 3) := by
+  unfold RD at h ⊢
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, hrdata, hacc, hee, hσ₀⟩
+  · exact Or.inl hoog
+  · cases hftx_ee : ee.frameTx with
+    | none => simp [hasClaimOpt, hftx_ee] at hvalid
+    | some ftx =>
+      cases hval0 : ftx.hasClaim verifier key msg with
+      | none => simp [hasClaimOpt, hftx_ee, hval0] at hvalid
+      | some val =>
+        have hftx_s : s.executionEnv.frameTx = some ftx := by rw [hee]; exact hftx_ee
+        have st := hasclaim_xstep hcode hpc hfork hftx_s hdec hstk hval0 hov
+        by_cases gg : g.toNat < C + 3
+        · exact Or.inl (hX.trans (stepOOG hgas st hk hC (by omega)))
+        · refine Or.inr ⟨stHasClaim s val t,
+            hX.trans (stepContinue hgas st hk (Nat.not_lt.mp gg)), ?_, ?_, ?_, ?_, by omega, by omega,
+            ?_, ?_, ?_, ?_, ?_, ?_⟩
+          · simp only [stBinop]; exact hcode
+          · simp only [stBinop]; rw [hpc]
+          · simp only [stBinop, hasClaimOpt, hftx_ee, Option.bind_some, hval0, Option.getD_some]
+          · simp only [stBinop]; rw [hgas, Sat256.subNat_sub_add_of_sub_sub]
+          · simp only [stBinop]; exact hmem
+          · simp only [stBinop]; exact haw
+          · simp only [stBinop]; exact hrdata
+          · simp only [stBinop]; exact hacc
+          · exact hee
+          · exact hσ₀
+
+/-- Ergonomic `= some val` wrapper around `RD.txparam`. -/
+theorem RD.txparamEq {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {k C : ℕ}
+    {param val : UInt256} {t : List UInt256}
+    (h : RD fork code ee g s0 pc (param :: t) mem aw rdata acc k C)
+    (hfork : fork ≥ .hegota)
+    (hp : param.toNat ≠ 0x0B)
+    (hval : txParamOpt ee 0 param = some val)
+    (hdec : decode code pc = some (.TXPARAM, .none)) (hov : t.length + 1 ≤ 1024) :
+    RD fork code ee g s0 (pc + ⟨1⟩) (val :: t) mem aw rdata acc (k + 1) (C + 2) := by
+  have h1 := h.txparam hfork hp (by simp [hval]) hdec hov
+  simpa only [hval, Option.getD_some] using h1
+
+/-- Ergonomic `= some val` wrapper around `RD.frameparam`. -/
+theorem RD.frameparamEq {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {k C : ℕ}
+    {frameIndex param val : UInt256} {t : List UInt256}
+    (h : RD fork code ee g s0 pc (frameIndex :: param :: t) mem aw rdata acc k C)
+    (hfork : fork ≥ .hegota)
+    (hval : frameParamOpt ee frameIndex param = some val)
+    (hdec : decode code pc = some (.FRAMEPARAM, .none)) (hov : t.length + 1 ≤ 1024) :
+    RD fork code ee g s0 (pc + ⟨1⟩) (val :: t) mem aw rdata acc (k + 1) (C + 2) := by
+  have h1 := h.frameparam hfork (by simp [hval]) hdec hov
+  simpa only [hval, Option.getD_some] using h1
+
+/-- Ergonomic `= some val` wrapper around `RD.hasclaim`. -/
+theorem RD.hasclaimEq {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {k C : ℕ}
+    {verifier key msg val : UInt256} {t : List UInt256}
+    (h : RD fork code ee g s0 pc (verifier :: key :: msg :: t) mem aw rdata acc k C)
+    (hfork : fork ≥ .hegota)
+    (hval : hasClaimOpt ee verifier key msg = some val)
+    (hdec : decode code pc = some (.HASCLAIM, .none)) (hov : t.length + 1 ≤ 1024) :
+    RD fork code ee g s0 (pc + ⟨1⟩) (val :: t) mem aw rdata acc (k + 1) (C + 3) := by
+  have h1 := h.hasclaim hfork (by simp [hval]) hdec hov
+  simpa only [hval, Option.getD_some] using h1
+
+/-- Halting-success terminal for official EIP-7851 `SETSELFDELEGATE`: halts with empty return data,
+    preserves `accountMap`, and records `owner ↦ target` in `substate.pendingDelegations`. -/
+def RDsetSelfDelegate (fork : Ethereum.Fork) (code : ByteArray) (g : Sat256) (s0 : State)
+    (acc : AccountMap) (owner target : AccountAddress) : Prop :=
+  X fork (g.toNat + 1) (D_J code 0) s0 = .error .OutOfGass
+  ∨ ∃ s', X fork (g.toNat + 1) (D_J code 0) s0 = .ok (.success s' ByteArray.empty)
+        ∧ s'.accountMap = acc
+        ∧ ∃ pend : Batteries.RBMap AccountAddress AccountAddress compare,
+            s'.substate.pendingDelegations = pend.insert owner target
+
+/-- **SETSELFDELEGATE** (`0xa7`, official halting EIP-7851) reach combinator: halts the frame
+    with empty output and records `ee.codeOwner ↦ AccountAddress.ofUInt256 delegateWord`
+    in `substate.pendingDelegations`. -/
+theorem RD.setselfdelegate {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {k C : ℕ}
+    {delegateWord : UInt256} {t : List UInt256}
+    (h : RD fork code ee g s0 pc (delegateWord :: t) mem aw rdata acc k C)
+    (hfork : fork ≥ .hegota)
+    (hperm : ee.perm = true)
+    (hnotproof : (ee.frameTx.map FrameTxContext.isProofFrame).getD false = false)
+    (hdel : isDelegationIndicator ((acc.get? ee.codeOwner).option ByteArray.empty (·.code)) = true)
+    (hnz : (AccountAddress.ofUInt256 delegateWord).val ≠ 0)
+    (hdec : decode code pc = some (.SETSELFDELEGATE, .none)) (hov : t.length ≤ 1024) :
+    RDsetSelfDelegate fork code g s0 acc ee.codeOwner (AccountAddress.ofUInt256 delegateWord) := by
+  unfold RD at h
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, _hmem, _haw, _hrdata, hacc, hee, _hσ₀⟩
+  · exact Or.inl hoog
+  · have hps : s.executionEnv.perm = true := by rw [hee]; exact hperm
+    have hnp : (s.executionEnv.frameTx.map FrameTxContext.isProofFrame).getD false = false := by
+      rw [hee]; exact hnotproof
+    have hds : isDelegationIndicator ((s.lookupAccount s.executionEnv.codeOwner).option .empty (·.code)) = true := by
+      simpa only [Ethereum.State.lookupAccount, hacc, hee] using hdel
+    have st := setselfdelegate_xstep hcode hpc hfork hdec hps hnp hds hnz hstk hov
+    by_cases gg : g.toNat < C + Csetselfdelegate s
+    · exact Or.inl (RD.terminalOOG hgas st hk hC gg hX)
+    · refine Or.inr ⟨stSetSelfDelegate s delegateWord t,
+        hX.trans (stepHaltSuccess hgas st hk (by omega)), ?_, ?_⟩
+      · simp only [stSetSelfDelegate]; exact hacc
+      · exact ⟨s.substate.pendingDelegations, by simp only [stSetSelfDelegate, hee]⟩
+
+/-- **SETSELFDELEGATE** in static mode (`ee.perm = false`) raises `StaticModeViolation` (or OOG). -/
+theorem RD.setSelfDelegateStatic {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {k C : ℕ}
+    {delegateWord : UInt256} {t : List UInt256}
+    (h : RD fork code ee g s0 pc (delegateWord :: t) mem aw rdata acc k C)
+    (hfork : fork ≥ .hegota)
+    (hperm : ee.perm = false)
+    (hdec : decode code pc = some (.SETSELFDELEGATE, .none)) (hov : t.length ≤ 1024) :
+    RDstatic fork code g s0 := by
+  unfold RD at h
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, _, hk, hC, _, _, _, _, hee, _⟩
+  · exact Or.inl hoog
+  · have hperms : s.executionEnv.perm = false := by rw [hee]; exact hperm
+    have st := setselfdelegate_xstep_static (fork := fork) hcode hpc hfork hdec hperms hstk hov
+    rcases stepStatic (g := g) st hk hC with h | h
+    · exact Or.inl (hX.trans h)
+    · exact Or.inr (hX.trans h)
+
+/-- `APPROVE` reverting on substate-independent guard failures (wrong `codeOwner`, scope `0`,
+    disallowed scope, or unknown scope) directly from a plain `RD` cursor. -/
+theorem RD.approveRevertStatic {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {ftx : FrameTxContext} {frame : FrameInfo}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {k C : ℕ}
+    {off len scope : UInt256} {t : List UInt256}
+    (h : RD fork code ee g s0 pc (off :: len :: scope :: t) mem aw rdata acc k C)
+    (hfork : fork ≥ .hegota)
+    (hftx : ee.frameTx = some ftx)
+    (hframe : ftx.currentFrame? = some frame)
+    (hnotproof : frame.mode ≠ .proof)
+    (hdec : decode code pc = some (.APPROVE, .none))
+    (hguard :
+      ee.codeOwner ≠ frame.resolvedTarget ∨
+      scope = ⟨0⟩ ∨
+      ¬ approveScopeAllowed frame.flags scope ∨
+      (scope ≠ APPROVE_EXECUTION ∧ scope ≠ APPROVE_PAYMENT ∧ scope ≠ APPROVE_EXECUTION_AND_PAYMENT))
+    (hov : t.length ≤ 1024) :
+    RDrev fork code g s0 := by
+  unfold RD at h
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, _hmem, haw, _hrdata, _hacc, hee, _hσ₀⟩
+  · exact Or.inl hoog
+  · have hmcS : memoryExpansionCost s .APPROVE = memExpansionCost aw off len := by
+      simp only [memoryExpansionCost, memoryExpansionCost.μᵢ', haw, hstk,
+        List.getElem!_cons_zero, List.getElem!_cons_succ, M, memExpansionCost]
+    have hguardS :
+        s.executionEnv.codeOwner ≠ frame.resolvedTarget ∨
+        scope = ⟨0⟩ ∨
+        ¬ approveScopeAllowed frame.flags scope ∨
+        (scope = APPROVE_EXECUTION ∧
+          (s.substate.approval.senderApproved = true ∨ frame.resolvedTarget ≠ ftx.sender)) ∨
+        (scope = APPROVE_PAYMENT ∧
+          (s.substate.approval.payer.isSome = true ∨
+            s.substate.approval.senderApproved = false ∨
+            (s.lookupAccount frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)) ∨
+        (scope = APPROVE_EXECUTION_AND_PAYMENT ∧
+          (s.substate.approval.senderApproved = true ∨
+            s.substate.approval.payer.isSome = true ∨
+            frame.resolvedTarget ≠ ftx.sender ∨
+            (s.lookupAccount frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)) ∨
+        (scope ≠ APPROVE_EXECUTION ∧ scope ≠ APPROVE_PAYMENT ∧ scope ≠ APPROVE_EXECUTION_AND_PAYMENT) := by
+      rcases hguard with h1 | h2 | h3 | h4
+      · exact Or.inl (by rw [hee]; exact h1)
+      · exact Or.inr (Or.inl h2)
+      · exact Or.inr (Or.inr (Or.inl h3))
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h4)))))
+    have st := approve_revert_xstep hcode hpc hfork (by rw [hee]; exact hftx)
+      hframe hnotproof hdec hstk hguardS hov
+    rw [hmcS] at st
+    by_cases gg : g.toNat < C + memExpansionCost aw off len
+    · exact Or.inl (RD.terminalOOG hgas st hk hC gg hX)
+    · exact Or.inr ⟨_, _, hX.trans (stepHaltRevert hgas st hk (by omega))⟩
+
+/-! ## Frame-transaction (`APPROVE` / EIP-8141) reachability (`RDapprove` and `RDFrame`)
+
+`RDapprove` is the halting-success terminal for EIP-8141 `APPROVE` (exposing the final
+`accountMap`, `substate.approval`, `substate.stateGasLeft`, and returned bytes `o`).
+`RDFrame` extends `RD` with the current `approval` and `stateGasLeft` so straight-line
+and `DELEGATECALL`-based `VERIFY` frames can compose into `APPROVE`, `TXPARAM(0x0B)`,
+and `REVERT` with full substate precision while keeping `RD` unchanged for all existing proofs. -/
+
+/-- Halting-success terminal for `APPROVE`: exposes `accountMap`, `approval`, `stateGasLeft`, and `o`. -/
+def RDapprove (fork : Ethereum.Fork) (code : ByteArray) (g : Sat256) (s0 : State)
+    (acc : AccountMap) (approval : ApprovalState) (stateGasLeft : ℕ) (o : ByteArray) : Prop :=
+  X fork (g.toNat + 1) (D_J code 0) s0 = .error .OutOfGass
+  ∨ ∃ s', X fork (g.toNat + 1) (D_J code 0) s0 = .ok (.success s' o)
+        ∧ s'.accountMap = acc
+        ∧ s'.substate.approval = approval
+        ∧ s'.substate.stateGasLeft = stateGasLeft
+
+/-- Frame-aware reached-or-out-of-gas cursor invariant extending `RD` with
+    `s.substate.approval` and `s.substate.stateGasLeft`. -/
+def RDFrame (fork : Ethereum.Fork) (code : ByteArray) (ee : ExecutionEnv) (g : Sat256) (s0 : State)
+    (pc : UInt256) (stk : List UInt256) (mem : ByteArray) (aw : UInt256) (rdata : ByteArray)
+    (acc : AccountMap) (approval : ApprovalState) (stateGasLeft : ℕ) (k C : ℕ) : Prop :=
+  X fork (g.toNat + 1) (D_J code 0) s0 = .error .OutOfGass
+  ∨ ∃ s : State,
+      X fork (g.toNat + 1) (D_J code 0) s0 = X fork (g.toNat + 1 - k) (D_J code 0) s
+    ∧ s.executionEnv.code = code
+    ∧ s.machineState.pc = pc
+    ∧ s.machineState.stack = stk
+    ∧ s.machineState.gasAvailable = g.subNat C
+    ∧ k ≤ C ∧ C ≤ g.toNat
+    ∧ s.machineState.memory = mem ∧ s.machineState.activeWords = aw ∧ s.machineState.returnData = rdata
+    ∧ s.accountMap = acc
+    ∧ s.executionEnv = ee
+    ∧ s.σ₀ = s0.σ₀
+    ∧ s.substate.approval = approval
+    ∧ s.substate.stateGasLeft = stateGasLeft
+
+theorem RDFrame.initState {code : ByteArray}
+    {σ σ₀ : AccountMap} {A : Substate} {I : ExecutionEnv} {g : Sat256}
+    (hcode : I.code = code) :
+    RDFrame fork code I g (Reasoning.Theory.initState σ σ₀ g A I) ⟨0⟩ []
+      ByteArray.empty (UInt256.ofNat 0) ByteArray.empty σ A.approval A.stateGasLeft 0 0 := by
+  refine Or.inr ⟨Reasoning.Theory.initState σ σ₀ g A I, ?_, ?_, ?_, ?_, ?_, by omega, by omega,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · simp
+  · simp [Reasoning.Theory.initState, hcode]
+  · simp [Reasoning.Theory.initState]; rfl
+  · simp [Reasoning.Theory.initState]; rfl
+  · simp [Reasoning.Theory.initState]
+
+theorem RDFrame.toRD {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {stk : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc stk mem aw rdata acc approval sg k C) :
+    RD fork code ee g s0 pc stk mem aw rdata acc k C := by
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, hrdata, hacc, hee, hσ₀, _, _⟩
+  · exact Or.inl hoog
+  · exact Or.inr ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, hrdata, hacc, hee, hσ₀⟩
+
+theorem RDFrame.normalizePC {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc pc' : UInt256} {stk : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc stk mem aw rdata acc approval sg k C) (hpc : pc = pc') :
+    RDFrame fork code ee g s0 pc' stk mem aw rdata acc approval sg k C := by
+  subst pc'; exact h
+
+/-- Generic 1-step continuing lifter for `RDFrame`: lifts any `Xstep` rule with fixed gas cost `cost ≥ 1`
+    that preserves `executionEnv`, `σ₀`, `substate.approval`, and `substate.stateGasLeft`. -/
+theorem RDFrame.step {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc pc' : UInt256} {stk stk' : List UInt256} {mem mem' : ByteArray}
+    {aw aw' : UInt256} {rdata rdata' : ByteArray}
+    {acc acc' : AccountMap} {approval : ApprovalState} {sg k C cost : ℕ}
+    (hcost : 1 ≤ cost)
+    (h : RDFrame fork code ee g s0 pc stk mem aw rdata acc approval sg k C)
+    (f : State → State)
+    (hstep : ∀ s : State,
+        s.executionEnv.code = code → s.machineState.pc = pc → s.machineState.stack = stk →
+        s.machineState.memory = mem → s.machineState.activeWords = aw →
+        s.machineState.returnData = rdata → s.accountMap = acc → s.executionEnv = ee →
+        s.substate.approval = approval → s.substate.stateGasLeft = sg →
+        Xstep fork (D_J code 0) s =
+          if s.machineState.gasAvailable.toNat < cost then .error .OutOfGass
+          else .ok (f s, .none))
+    (hfields : ∀ s : State,
+        s.executionEnv.code = code → s.machineState.pc = pc → s.machineState.stack = stk →
+        s.machineState.memory = mem → s.machineState.activeWords = aw →
+        s.machineState.returnData = rdata → s.accountMap = acc → s.executionEnv = ee →
+        s.σ₀ = s0.σ₀ → s.substate.approval = approval → s.substate.stateGasLeft = sg →
+        s.machineState.gasAvailable = g.subNat C →
+        (f s).machineState.pc = pc' ∧
+        (f s).machineState.stack = stk' ∧
+        (f s).machineState.gasAvailable = g.subNat (C + cost) ∧
+        (f s).machineState.memory = mem' ∧
+        (f s).machineState.activeWords = aw' ∧
+        (f s).machineState.returnData = rdata' ∧
+        (f s).accountMap = acc' ∧
+        (f s).executionEnv = ee ∧
+        (f s).σ₀ = s0.σ₀ ∧
+        (f s).substate.approval = approval ∧
+        (f s).substate.stateGasLeft = sg) :
+    RDFrame fork code ee g s0 pc' stk' mem' aw' rdata' acc' approval sg (k + 1) (C + cost) := by
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg⟩
+  · exact Or.inl hoog
+  · have st := hstep s hcode hpc hstk hmem haw hrdata hacc hee happ hsg
+    by_cases gg : g.toNat < C + cost
+    · exact Or.inl (hX.trans (stepOOG hgas st hk hC (by omega)))
+    · rcases hfields s hcode hpc hstk hmem haw hrdata hacc hee hσ₀ happ hsg hgas with
+        ⟨hp', hs', hg', hm', haw', hr', hacc', hee', hσ', happ', hsg'⟩
+      have hc' : (f s).executionEnv.code = code := by rw [hee', ← hee]; exact hcode
+      exact Or.inr ⟨f s, hX.trans (stepContinue hgas st hk (Nat.not_lt.mp gg)),
+        hc', hp', hs', hg', by omega, by omega, hm', haw', hr', hacc', hee', hσ', happ', hsg'⟩
+
+theorem RDFrame.push0 {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {stk : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc stk mem aw rdata acc approval sg k C)
+    (hdec : decode code pc = some (.PUSH0, .none)) (hov : stk.length + 1 ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + ⟨1⟩) (⟨0⟩ :: stk) mem aw rdata acc approval sg (k + 1) (C + 2) :=
+  h.step (by omega) stPush0
+    (fun s hcode hpc hstk _ _ _ _ _ _ _ => push0_xstep hcode hpc hdec hstk hov)
+    (fun s _ hpc hstk hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stPush0, hpc, hstk, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.push1 {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {stk : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc stk mem aw rdata acc approval sg k C) (argv : UInt256)
+    (hdec : decode code pc = some (.Push .PUSH1, some (argv, 1))) (hov : stk.length + 1 ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + UInt256.ofNat 2) (argv :: stk) mem aw rdata acc approval sg (k + 1) (C + 3) :=
+  h.step (by omega) (fun s => stPush1 s argv)
+    (fun s hcode hpc hstk _ _ _ _ _ _ _ => push1_xstep hcode hpc hdec hstk hov)
+    (fun s _ hpc hstk hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stPush1, hpc, hstk, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.push2 {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {stk : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc stk mem aw rdata acc approval sg k C) (argv : UInt256)
+    (hdec : decode code pc = some (.Push .PUSH2, some (argv, 2))) (hov : stk.length + 1 ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + UInt256.ofNat 3) (argv :: stk) mem aw rdata acc approval sg (k + 1) (C + 3) :=
+  h.step (by omega) (fun s => stPush2 s argv)
+    (fun s hcode hpc hstk _ _ _ _ _ _ _ => push2_xstep hcode hpc hdec hstk hov)
+    (fun s _ hpc hstk hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stPush2, hpc, hstk, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.push20 {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {stk : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc stk mem aw rdata acc approval sg k C) (argv : UInt256)
+    (hdec : decode code pc = some (.Push .PUSH20, some (argv, 20))) (hov : stk.length + 1 ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + UInt256.ofNat 21) (argv :: stk) mem aw rdata acc approval sg (k + 1) (C + 3) :=
+  h.step (by omega) (fun s => stPush20 s argv)
+    (fun s hcode hpc hstk _ _ _ _ _ _ _ => push20_xstep hcode hpc hdec hstk hov)
+    (fun s _ hpc hstk hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stPush20, hpc, hstk, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.jumpdest {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {stk : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc stk mem aw rdata acc approval sg k C)
+    (hdec : decode code pc = some (.JUMPDEST, .none)) (hov : stk.length ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + ⟨1⟩) stk mem aw rdata acc approval sg (k + 1) (C + 1) :=
+  h.step (by omega) stJumpdest
+    (fun s hcode hpc hstk _ _ _ _ _ _ _ => jumpdest_xstep hcode hpc hdec (by rw [hstk]; exact hov))
+    (fun s _ hpc hstk hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stJumpdest, hpc, hstk, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.dup1 {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc a : UInt256} {t : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc (a :: t) mem aw rdata acc approval sg k C)
+    (hdec : decode code pc = some (.Dup .DUP1, .none)) (hov : t.length + 2 ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + ⟨1⟩) (a :: a :: t) mem aw rdata acc approval sg (k + 1) (C + 3) :=
+  h.step (by omega) (fun s => stDup1 s a t)
+    (fun s hcode hpc hstk _ _ _ _ _ _ _ => dup1_xstep hcode hpc hdec hstk hov)
+    (fun s _ hpc _ hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stDup1, hpc, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.swap1 {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc a b : UInt256} {t : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc (a :: b :: t) mem aw rdata acc approval sg k C)
+    (hdec : decode code pc = some (.Exchange .SWAP1, .none)) (hov : t.length + 2 ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + ⟨1⟩) (b :: a :: t) mem aw rdata acc approval sg (k + 1) (C + 3) :=
+  h.step (by omega) (fun s => stSwap s (b :: a :: t))
+    (fun s hcode hpc hstk _ _ _ _ _ _ _ => swap1_xstep hcode hpc hdec hstk hov)
+    (fun s _ hpc _ hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stSwap, hpc, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.pop {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc a : UInt256} {t : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc (a :: t) mem aw rdata acc approval sg k C)
+    (hdec : decode code pc = some (.POP, .none)) (hov : t.length ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + ⟨1⟩) t mem aw rdata acc approval sg (k + 1) (C + 2) :=
+  h.step (by omega) (fun s => stPop s t)
+    (fun s hcode hpc hstk _ _ _ _ _ _ _ => pop_xstep hcode hpc hdec hstk hov)
+    (fun s _ hpc _ hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stPop, hpc, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.eq {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc a b : UInt256} {t : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc (a :: b :: t) mem aw rdata acc approval sg k C)
+    (hdec : decode code pc = some (.EQ, .none)) (hov : t.length + 1 ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + ⟨1⟩) (a.eq b :: t) mem aw rdata acc approval sg (k + 1) (C + 3) :=
+  h.step (by omega) (fun s => stBinop s (a.eq b) t)
+    (fun s hcode hpc hstk _ _ _ _ _ _ _ => eq_xstep hcode hpc hdec hstk hov)
+    (fun s _ hpc _ hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stBinop, hpc, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.iszero {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc a : UInt256} {t : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc (a :: t) mem aw rdata acc approval sg k C)
+    (hdec : decode code pc = some (.ISZERO, .none)) (hov : t.length + 1 ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + ⟨1⟩) (UInt256.isZero a :: t) mem aw rdata acc approval sg (k + 1) (C + 3) :=
+  h.step (by omega) (fun s => stBinop s (UInt256.isZero a) t)
+    (fun s hcode hpc hstk _ _ _ _ _ _ _ => iszero_xstep hcode hpc hdec hstk hov)
+    (fun s _ hpc _ hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stBinop, hpc, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.calldataload {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc off : UInt256} {t : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc (off :: t) mem aw rdata acc approval sg k C)
+    (hdec : decode code pc = some (.CALLDATALOAD, .none)) (hov : t.length + 1 ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + ⟨1⟩)
+      (uInt256OfByteArray (ee.calldata.readBytes off.toNat 32) :: t)
+      mem aw rdata acc approval sg (k + 1) (C + 3) :=
+  h.step (by omega) (fun s => stCalldataload s off t)
+    (fun s hcode hpc hstk _ _ _ _ _ _ _ => calldataload_xstep hcode hpc hdec hstk hov)
+    (fun s _ hpc _ hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stCalldataload, hpc, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.jumpi_taken {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc dest cond : UInt256} {t : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc (dest :: cond :: t) mem aw rdata acc approval sg k C)
+    (hdec : decode code pc = some (.JUMPI, .none))
+    (hcond : cond ≠ ⟨0⟩) (hdest : (D_J code 0).contains dest = true) (hov : t.length ≤ 1024) :
+    RDFrame fork code ee g s0 dest t mem aw rdata acc approval sg (k + 1) (C + 10) :=
+  h.step (by omega) (fun s => stJumpiT s dest t)
+    (fun s hcode hpc hstk _ _ _ _ _ _ _ => jumpi_t_xstep hcode hpc hdec hstk hcond hdest hov)
+    (fun s _ _ _ hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stJumpiT, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.jumpi_not_taken {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc dest : UInt256} {t : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc (dest :: ⟨0⟩ :: t) mem aw rdata acc approval sg k C)
+    (hdec : decode code pc = some (.JUMPI, .none)) (hov : t.length ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + ⟨1⟩) t mem aw rdata acc approval sg (k + 1) (C + 10) :=
+  h.step (by omega) (fun s => stJumpiNT s t)
+    (fun s hcode hpc hstk _ _ _ _ _ _ _ => jumpi_nt_xstep hcode hpc hdec hstk hov)
+    (fun s _ hpc _ hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stJumpiNT, hpc, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.txparam {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {ftx : FrameTxContext} {pc param val : UInt256} {t : List UInt256}
+    {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc (param :: t) mem aw rdata acc approval sg k C)
+    (hfork : fork ≥ .hegota)
+    (hftx : ee.frameTx = some ftx)
+    (hval : ftx.txParam ee.blobVersionedHashes.length sg param = some val)
+    (hdec : decode code pc = some (.TXPARAM, .none)) (hov : t.length + 1 ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + ⟨1⟩) (val :: t) mem aw rdata acc approval sg (k + 1) (C + 2) :=
+  h.step (by omega) (fun s => stBaseOp s val t)
+    (fun s hcode hpc hstk _ _ _ _ hee _ hsg =>
+      txparam_xstep hcode hpc hfork (by rw [hee]; exact hftx) hdec hstk
+        (by rw [hee, hsg]; exact hval) hov)
+    (fun s _ hpc _ hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stBaseOp, hpc, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.frameparam {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {ftx : FrameTxContext} {pc frameIndex param val : UInt256} {t : List UInt256}
+    {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc (frameIndex :: param :: t) mem aw rdata acc approval sg k C)
+    (hfork : fork ≥ .hegota)
+    (hftx : ee.frameTx = some ftx)
+    (hval : ftx.frameParam frameIndex param = some val)
+    (hdec : decode code pc = some (.FRAMEPARAM, .none)) (hov : t.length + 1 ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + ⟨1⟩) (val :: t) mem aw rdata acc approval sg (k + 1) (C + 2) :=
+  h.step (by omega) (fun s => stBaseOp s val t)
+    (fun s hcode hpc hstk _ _ _ _ hee _ _ =>
+      frameparam_xstep hcode hpc hfork (by rw [hee]; exact hftx) hdec hstk hval hov)
+    (fun s _ hpc _ hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stBaseOp, hpc, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.hasclaim {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {ftx : FrameTxContext} {pc verifier key msg val : UInt256} {t : List UInt256}
+    {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc (verifier :: key :: msg :: t) mem aw rdata acc approval sg k C)
+    (hfork : fork ≥ .hegota)
+    (hftx : ee.frameTx = some ftx)
+    (hval : ftx.hasClaim verifier key msg = some val)
+    (hdec : decode code pc = some (.HASCLAIM, .none)) (hov : t.length + 1 ≤ 1024) :
+    RDFrame fork code ee g s0 (pc + ⟨1⟩) (val :: t) mem aw rdata acc approval sg (k + 1) (C + 3) :=
+  h.step (by omega) (fun s => stBinop s val t)
+    (fun s hcode hpc hstk _ _ _ _ hee _ _ =>
+      hasclaim_xstep hcode hpc hfork (by rw [hee]; exact hftx) hdec hstk hval hov)
+    (fun s _ hpc _ hmem haw hrdata hacc hee hσ₀ happ hsg hgas => by
+      simp [stBinop, hpc, hmem, haw, hrdata, hacc, hee, hσ₀, happ, hsg, hgas])
+
+theorem RDFrame.setselfdelegate {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc delegateWord : UInt256} {t : List UInt256}
+    {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc (delegateWord :: t) mem aw rdata acc approval sg k C)
+    (hfork : fork ≥ .hegota)
+    (hperm : ee.perm = true)
+    (hnotproof : (ee.frameTx.map FrameTxContext.isProofFrame).getD false = false)
+    (hdel : isDelegationIndicator ((acc.get? ee.codeOwner).option ByteArray.empty (·.code)) = true)
+    (hnz : (AccountAddress.ofUInt256 delegateWord).val ≠ 0)
+    (hdec : decode code pc = some (.SETSELFDELEGATE, .none)) (hov : t.length ≤ 1024) :
+    RDsetSelfDelegate fork code g s0 acc ee.codeOwner (AccountAddress.ofUInt256 delegateWord) :=
+  h.toRD.setselfdelegate hfork hperm hnotproof hdel hnz hdec hov
+
+/-- `STOP` from an `RDFrame` cursor to `RDapprove`, preserving `approval` and `stateGasLeft`. -/
+theorem RDFrame.stop {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {stk : List UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    (h : RDFrame fork code ee g s0 pc stk mem aw rdata acc approval sg k C)
+    (hdec : decode code pc = some (.STOP, .none)) (hov : stk.length ≤ 1024) :
+    RDapprove fork code g s0 acc approval sg ByteArray.empty := by
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, _hmem, _haw, _hrdata, hacc, _hee, _hσ₀, happ, hsg⟩
+  · exact Or.inl hoog
+  · have st := stop_xstep (fork := fork) hcode hpc hdec hstk hov
+    refine Or.inr ⟨stStop s, hX.trans (stepHaltSuccess (cost := 0) hgas ?_ hk (by omega)),
+      by simp only [stStop]; exact hacc, by simp only [stStop]; exact happ, by simp only [stStop]; exact hsg⟩
+    rw [if_neg (Nat.not_lt_zero _)]; exact st
+
+/-- `RDFrame` combinator for `DELEGATECALL`: propagates `ee.frameTx` into `Θ` and threads
+    the callee's updated `(A'.approval, A'.stateGasLeft)` back into the `RDFrame` cursor! -/
+theorem RDFrame.delegatecall {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {σ : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    {gasArg target inOffset inSize outOffset outSize : UInt256} {t : List UInt256}
+    (h : RDFrame fork code ee g s0 pc
+          (gasArg :: target :: inOffset :: inSize :: outOffset :: outSize :: t)
+          mem aw rdata σ approval sg k C)
+    (hdec : decode code pc = some (.DELEGATECALL, .none))
+    (hdepth : ee.depth.val < 1024)
+    (hov : t.length + 1 ≤ 1024) :
+    ∃ (σ' : AccountMap) (z : Bool) (o : ByteArray) (A_in A' : Substate)
+      (callGas g'' : UInt256) (k' C' : ℕ),
+      A_in.approval = approval ∧
+      A_in.stateGasLeft = sg ∧
+      (σ', g'', A', z, o) = Ethereum.EVM.Θ fork σ s0.σ₀ A_in
+        ee.source ee.sender ee.codeOwner
+        (toExecute fork σ (AccountAddress.ofUInt256 target))
+        callGas (UInt256.ofNat ee.gasPrice) ⟨0⟩ ee.weiValue
+        (mem.readWithPadding inOffset.toNat inSize.toNat)
+        (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm ee.frameTx ∧
+      RDFrame fork code ee g s0 (pc + ⟨1⟩) ((if z then ⟨1⟩ else ⟨0⟩) :: t)
+        (o.write 0 mem outOffset.toNat (min outSize (UInt256.ofNat o.size)).toNat)
+        (UInt256.ofNat (MachineState.M (MachineState.M aw.toNat inOffset.toNat inSize.toNat)
+          outOffset.toNat outSize.toNat))
+        o σ' A'.approval A'.stateGasLeft k' C' := by
+  unfold RDFrame at h
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, _hrdata, hacc, hee, hσ₀, happ, hsg⟩
+  · let A_in : Substate := { (default : Substate) with approval := approval, stateGasLeft := sg }
+    let θ := Ethereum.EVM.Θ fork σ s0.σ₀ A_in
+      ee.source ee.sender ee.codeOwner
+      (toExecute fork σ (AccountAddress.ofUInt256 target))
+      ⟨0⟩ (UInt256.ofNat ee.gasPrice) ⟨0⟩ ee.weiValue
+      (mem.readWithPadding inOffset.toNat inSize.toNat)
+      (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm ee.frameTx
+    exact ⟨θ.1, θ.2.2.2.1, θ.2.2.2.2, A_in, θ.2.2.1, ⟨0⟩, θ.2.1, k, C,
+      rfl, rfl, rfl, Or.inl hoog⟩
+  · have hd : decode s.executionEnv.code s.machineState.pc = some (.DELEGATECALL, .none) := by
+      rw [hcode, hpc]; exact hdec
+    have hdepth' : s.executionEnv.depth.val < 1024 := by rw [hee]; exact hdepth
+    have st := step_delegatecall (fork := fork) s hd
+    rw [hstk] at st
+    have hovF : (t.length + 1 + 1 + 1 + 1 + 1 + 1 - 6 + 1 > 1024) = False := eq_false (by omega)
+    have hdepthLt : s.executionEnv.depth < 1024 := by rw [Fin.lt_def]; exact hdepth'
+    have hbal : ∀ y : UInt256, (({val := 0} : UInt256) ≤ y) = True := fun _ => eq_true (Fin.zero_le _)
+    have hgtF : ∀ y : UInt256, (({val := 0} : UInt256) > y) = False := fun _ => eq_false (Fin.not_lt_zero _)
+    have hdeqF : (s.executionEnv.depth == 1024) = false := by
+      rw [beq_eq_false_iff_ne]; intro hh; rw [hh] at hdepth'; exact absurd hdepth' (by decide)
+    simp only [List.length_cons, hovF, if_false, hdepthLt, hbal, hgtF, hdeqF,
+      and_true, if_true, Bool.or_false] at st
+    rw [collapse_two_stage, hcode] at st
+    have hfuel : g.toNat + 1 - k = (g.toNat - k) + 1 := by omega
+    have hXP := hX.trans (hfuel.symm ▸ X_peel (f := g.toNat - k) st)
+    split at hXP
+    · let A_in : Substate := { (default : Substate) with approval := approval, stateGasLeft := sg }
+      let θ := Ethereum.EVM.Θ fork σ s0.σ₀ A_in
+        ee.source ee.sender ee.codeOwner
+        (toExecute fork σ (AccountAddress.ofUInt256 target))
+        ⟨0⟩ (UInt256.ofNat ee.gasPrice) ⟨0⟩ ee.weiValue
+        (mem.readWithPadding inOffset.toNat inSize.toNat)
+        (ee.depth + 1) ee.header ee.blobVersionedHashes ee.blocks ee.perm ee.frameTx
+      exact ⟨θ.1, θ.2.2.2.1, θ.2.2.2.2, A_in, θ.2.2.1, ⟨0⟩, θ.2.1, k, C,
+        rfl, rfl, rfl, Or.inl hXP⟩
+    · rename_i hP
+      set mc := memoryExpansionCost s Operation.DELEGATECALL with hmc
+      set gc := Ccall fork (AccountAddress.ofUInt256 target) s.executionEnv.codeOwner { val := 0 } gasArg
+        s.accountMap
+        { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength,
+          gasAvailable := s.machineState.gasAvailable.subNat mc,
+          activeWords := s.machineState.activeWords, memory := s.machineState.memory,
+          returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
+        s.substate with hgc
+      set G := Ccallgas fork (AccountAddress.ofUInt256 target) (AccountAddress.ofUInt256 (UInt256.ofNat ↑s.executionEnv.codeOwner))
+        { val := 0 } gasArg s.accountMap
+        { pc := s.machineState.pc, stack := s.machineState.stack, execLength := s.machineState.execLength + 1,
+          gasAvailable := s.machineState.gasAvailable.subNat mc,
+          activeWords := s.machineState.activeWords, memory := s.machineState.memory,
+          returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
+        s.substate with hG
+      set cg := UInt256.ofNat G with hcg
+      set A_in := Ethereum.EVM.callSubstate fork s.accountMap (AccountAddress.ofUInt256 target) s.substate with hAin
+      set θs := Θ fork s.accountMap s.σ₀ A_in
+        (AccountAddress.ofUInt256 (UInt256.ofNat ↑s.executionEnv.source)) s.executionEnv.sender
+        (AccountAddress.ofUInt256 (UInt256.ofNat ↑s.executionEnv.codeOwner))
+        (toExecute fork s.accountMap (AccountAddress.ofUInt256 target))
+        cg (UInt256.ofNat s.executionEnv.gasPrice) { val := 0 } s.executionEnv.weiValue
+        (s.machineState.memory.readWithPadding inOffset.toNat inSize.toNat) (s.executionEnv.depth + 1)
+        s.executionEnv.header s.executionEnv.blobVersionedHashes s.executionEnv.blocks
+        s.executionEnv.perm s.executionEnv.frameTx with hθs
+      set gv := (s.machineState.gasAvailable.subNat mc).subNat (gc - θs.2.1.toNat) with hgv
+      have hPle : mc + gc ≤ s.machineState.gasAvailable.toNat := Nat.le_of_not_lt hP
+      have hretle : θs.2.1.toNat ≤ cg.toNat := by
+        rw [hθs]
+        exact Theta_returnedGas_le s.accountMap s.σ₀ A_in
+          (AccountAddress.ofUInt256 (UInt256.ofNat ↑s.executionEnv.source)) s.executionEnv.sender
+          (AccountAddress.ofUInt256 (UInt256.ofNat ↑s.executionEnv.codeOwner))
+          (toExecute fork s.accountMap (AccountAddress.ofUInt256 target))
+          cg (UInt256.ofNat s.executionEnv.gasPrice) { val := 0 } s.executionEnv.weiValue
+          (s.machineState.memory.readWithPadding inOffset.toNat inSize.toNat) (s.executionEnv.depth + 1)
+          s.executionEnv.header s.executionEnv.blobVersionedHashes s.executionEnv.blocks
+          s.executionEnv.perm s.executionEnv.frameTx
+      have hcgle : cg.toNat ≤ G := by
+        have h : cg.toNat = G % UInt256.size := by rw [hcg]; rfl
+        rw [h]; exact Nat.mod_le _ _
+      have hGltgc : G < gc := by
+        rw [hG, hgc]
+        have hown : AccountAddress.ofUInt256 (UInt256.ofNat ↑s.executionEnv.codeOwner) = s.executionEnv.codeOwner :=
+          AccountAddress.ofUInt256_ofNat _
+        rw [hown]
+        exact Ccallgas_lt_Ccall fork (AccountAddress.ofUInt256 target) s.executionEnv.codeOwner
+          { val := 0 } gasArg s.accountMap
+          { pc := s.machineState.pc, stack := s.machineState.stack,
+            execLength := s.machineState.execLength + 1,
+            gasAvailable := s.machineState.gasAvailable.subNat mc,
+            activeWords := s.machineState.activeWords, memory := s.machineState.memory,
+            returnData := s.machineState.returnData, H_return := s.machineState.H_return, H_revert := s.machineState.H_revert }
+          s.substate
+      have hgasN : s.machineState.gasAvailable.toNat = g.toNat - C := by
+        rw [hgas, Sat256.subNat_toNat]
+      set callCharge := mc + (gc - θs.2.1.toNat) with hcallCharge
+      have hcallChargePos : 1 ≤ callCharge := by omega
+      have hCcallCharge : C + callCharge ≤ g.toNat := by
+        have hdeltaLe : gc - θs.2.1.toNat ≤ gc := Nat.sub_le _ _
+        omega
+      have hgvGas : gv = g.subNat (C + callCharge) := by
+        rw [hgv, hgas, hcallCharge]
+        rw [Sat256.subNat_sub_add_of_sub_sub, Sat256.subNat_sub_add_of_sub_sub]
+      rw [show g.toNat - k = g.toNat + 1 - (k + 1) from by omega] at hXP
+      refine ⟨θs.1, θs.2.2.2.1, θs.2.2.2.2, A_in, θs.2.2.1, cg, θs.2.1, k + 1, C + callCharge,
+        ?_, ?_, ?_, ?_⟩
+      · unfold A_in Ethereum.EVM.callSubstate
+        split <;> simp [Substate.addAccessedAccount, happ]
+      · unfold A_in Ethereum.EVM.callSubstate
+        split <;> simp [Substate.addAccessedAccount, hsg]
+      · rw [← hee, ← hacc, ← hmem, ← hσ₀, ← AccountAddress.ofUInt256_ofNat s.executionEnv.source,
+          ← AccountAddress.ofUInt256_ofNat s.executionEnv.codeOwner, ← hθs]
+      · refine Or.inr ⟨_, hXP, hcode, by rw [hpc], ?_, hgvGas, by omega, hCcallCharge,
+          by rw [hmem], by rw [haw], rfl, rfl, hee, hσ₀, rfl, rfl⟩
+        cases θs.2.2.2.1 <;> rfl
+
+/-- `APPROVE` (scope `0x2`, execution approval) from an `RDFrame` cursor to `RDapprove`. -/
+theorem RDFrame.approveExec {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {ftx : FrameTxContext} {frame : FrameInfo}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    {off len : UInt256} {t : List UInt256}
+    (h : RDFrame fork code ee g s0 pc (off :: len :: APPROVE_EXECUTION :: t) mem aw rdata acc approval sg k C)
+    (hfork : fork ≥ .hegota)
+    (hftx : ee.frameTx = some ftx)
+    (hframe : ftx.currentFrame? = some frame)
+    (hnotproof : frame.mode ≠ .proof)
+    (hdec : decode code pc = some (.APPROVE, .none))
+    (htarget : ee.codeOwner = frame.resolvedTarget)
+    (hallowed : approveScopeAllowed frame.flags APPROVE_EXECUTION)
+    (hnotapp : approval.senderApproved = false)
+    (hsender : frame.resolvedTarget = ftx.sender)
+    (hov : t.length ≤ 1024) :
+    RDapprove fork code g s0 acc { approval with senderApproved := true } sg
+      (mem.readWithPadding off.toNat len.toNat) := by
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, _hrdata, hacc, hee, _hσ₀, happ, hsg⟩
+  · exact Or.inl hoog
+  · have hmcS : memoryExpansionCost s .APPROVE = memExpansionCost aw off len := by
+      simp only [memoryExpansionCost, memoryExpansionCost.μᵢ', haw, hstk,
+        List.getElem!_cons_zero, List.getElem!_cons_succ, M, memExpansionCost]
+    have st := approve_exec_xstep hcode hpc hfork (by rw [hee]; exact hftx)
+      hframe hnotproof hdec hstk (by rw [hee]; exact htarget) hallowed (by rw [happ]; exact hnotapp) hsender hov
+    rw [hmcS, hmem] at st
+    by_cases gg : g.toNat < C + memExpansionCost aw off len
+    · exact Or.inl (RD.terminalOOG hgas st hk hC gg hX)
+    · refine Or.inr ⟨stApproveExec s off len t, hX.trans (stepHaltSuccess hgas st hk (by omega)), ?_, ?_, ?_⟩
+      · simp only [stApproveExec]; exact hacc
+      · simp only [stApproveExec, happ]
+      · simp only [stApproveExec]; exact hsg
+
+/-- `APPROVE` (scope `0x1`, payment approval) from an `RDFrame` cursor to `RDapprove`. -/
+theorem RDFrame.approvePayment {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {ftx : FrameTxContext} {frame : FrameInfo}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    {off len : UInt256} {t : List UInt256}
+    (h : RDFrame fork code ee g s0 pc (off :: len :: APPROVE_PAYMENT :: t) mem aw rdata acc approval sg k C)
+    (hfork : fork ≥ .hegota)
+    (hftx : ee.frameTx = some ftx)
+    (hframe : ftx.currentFrame? = some frame)
+    (hnotproof : frame.mode ≠ .proof)
+    (hdec : decode code pc = some (.APPROVE, .none))
+    (htarget : ee.codeOwner = frame.resolvedTarget)
+    (hallowed : approveScopeAllowed frame.flags APPROVE_PAYMENT)
+    (hnopayer : approval.payer = none)
+    (happ : approval.senderApproved = true)
+    (hbal : ¬ (acc.get? frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)
+    (hsg_ok : Ethereum.State.dead acc ftx.sender = true → APPROVE_NEW_ACCOUNT_STATE_GAS ≤ sg)
+    (hov : t.length ≤ 1024) :
+    RDapprove fork code g s0
+      (applyApprovePayment acc ftx.sender frame.resolvedTarget ftx.maxCost)
+      { approval with payer := some frame.resolvedTarget }
+      (if Ethereum.State.dead acc ftx.sender then sg - APPROVE_NEW_ACCOUNT_STATE_GAS else sg)
+      (mem.readWithPadding off.toNat len.toNat) := by
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, _hrdata, hacc, hee, _hσ₀, happS, hsgS⟩
+  · exact Or.inl hoog
+  · have hmcS : memoryExpansionCost s .APPROVE = memExpansionCost aw off len := by
+      simp only [memoryExpansionCost, memoryExpansionCost.μᵢ', haw, hstk,
+        List.getElem!_cons_zero, List.getElem!_cons_succ, M, memExpansionCost]
+    have hbalS : ¬ (s.lookupAccount frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost := by
+      simpa only [Ethereum.State.lookupAccount, hacc] using hbal
+    have hsgS' : Ethereum.State.dead s.accountMap ftx.sender = true →
+        APPROVE_NEW_ACCOUNT_STATE_GAS ≤ s.substate.stateGasLeft := by
+      rw [hacc, hsgS]; exact hsg_ok
+    have st := approve_payment_xstep hcode hpc hfork (by rw [hee]; exact hftx)
+      hframe hnotproof hdec hstk (by rw [hee]; exact htarget) hallowed
+      (by rw [happS]; exact hnopayer) (by rw [happS]; exact happ) hbalS hsgS' hov
+    rw [hmcS, hmem] at st
+    by_cases gg : g.toNat < C + memExpansionCost aw off len
+    · exact Or.inl (RD.terminalOOG hgas st hk hC gg hX)
+    · refine Or.inr ⟨stApprovePayment s ftx frame off len t,
+        hX.trans (stepHaltSuccess hgas st hk (by omega)), ?_, ?_, ?_⟩
+      · simp only [stApprovePayment, hacc]
+      · simp only [stApprovePayment, happS]
+      · simp only [stApprovePayment, hacc, hsgS]
+
+/-- `APPROVE` (scope `0x3`, execution + payment approval) from an `RDFrame` cursor to `RDapprove`. -/
+theorem RDFrame.approveExecAndPayment {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {ftx : FrameTxContext} {frame : FrameInfo}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    {off len : UInt256} {t : List UInt256}
+    (h : RDFrame fork code ee g s0 pc (off :: len :: APPROVE_EXECUTION_AND_PAYMENT :: t) mem aw rdata acc approval sg k C)
+    (hfork : fork ≥ .hegota)
+    (hftx : ee.frameTx = some ftx)
+    (hframe : ftx.currentFrame? = some frame)
+    (hnotproof : frame.mode ≠ .proof)
+    (hdec : decode code pc = some (.APPROVE, .none))
+    (htarget : ee.codeOwner = frame.resolvedTarget)
+    (hallowed : approveScopeAllowed frame.flags APPROVE_EXECUTION_AND_PAYMENT)
+    (hnotapp : approval.senderApproved = false)
+    (hnopayer : approval.payer = none)
+    (hsender : frame.resolvedTarget = ftx.sender)
+    (hbal : ¬ (acc.get? frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)
+    (hsg_ok : Ethereum.State.dead acc ftx.sender = true → APPROVE_NEW_ACCOUNT_STATE_GAS ≤ sg)
+    (hov : t.length ≤ 1024) :
+    RDapprove fork code g s0
+      (applyApprovePayment acc ftx.sender frame.resolvedTarget ftx.maxCost)
+      { senderApproved := true, payer := some frame.resolvedTarget }
+      (if Ethereum.State.dead acc ftx.sender then sg - APPROVE_NEW_ACCOUNT_STATE_GAS else sg)
+      (mem.readWithPadding off.toNat len.toNat) := by
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, hmem, haw, _hrdata, hacc, hee, _hσ₀, happS, hsgS⟩
+  · exact Or.inl hoog
+  · have hmcS : memoryExpansionCost s .APPROVE = memExpansionCost aw off len := by
+      simp only [memoryExpansionCost, memoryExpansionCost.μᵢ', haw, hstk,
+        List.getElem!_cons_zero, List.getElem!_cons_succ, M, memExpansionCost]
+    have hbalS : ¬ (s.lookupAccount frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost := by
+      simpa only [Ethereum.State.lookupAccount, hacc] using hbal
+    have hsgS' : Ethereum.State.dead s.accountMap ftx.sender = true →
+        APPROVE_NEW_ACCOUNT_STATE_GAS ≤ s.substate.stateGasLeft := by
+      rw [hacc, hsgS]; exact hsg_ok
+    have st := approve_exec_and_payment_xstep hcode hpc hfork (by rw [hee]; exact hftx)
+      hframe hnotproof hdec hstk (by rw [hee]; exact htarget) hallowed
+      (by rw [happS]; exact hnotapp) (by rw [happS]; exact hnopayer) hsender hbalS hsgS' hov
+    rw [hmcS, hmem] at st
+    by_cases gg : g.toNat < C + memExpansionCost aw off len
+    · exact Or.inl (RD.terminalOOG hgas st hk hC gg hX)
+    · refine Or.inr ⟨stApproveExecAndPayment s ftx frame off len t,
+        hX.trans (stepHaltSuccess hgas st hk (by omega)), ?_, ?_, ?_⟩
+      · simp only [stApproveExecAndPayment, hacc]
+      · simp only [stApproveExecAndPayment]
+      · simp only [stApproveExecAndPayment, hacc, hsgS]
+
+/-- `APPROVE` reverting on any approval-guard failure from an `RDFrame` cursor to `RDrev`. -/
+theorem RDFrame.approveRevert {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {ftx : FrameTxContext} {frame : FrameInfo}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    {off len scope : UInt256} {t : List UInt256}
+    (h : RDFrame fork code ee g s0 pc (off :: len :: scope :: t) mem aw rdata acc approval sg k C)
+    (hfork : fork ≥ .hegota)
+    (hftx : ee.frameTx = some ftx)
+    (hframe : ftx.currentFrame? = some frame)
+    (hnotproof : frame.mode ≠ .proof)
+    (hdec : decode code pc = some (.APPROVE, .none))
+    (hguard :
+      ee.codeOwner ≠ frame.resolvedTarget ∨
+      scope = ⟨0⟩ ∨
+      ¬ approveScopeAllowed frame.flags scope ∨
+      (scope = APPROVE_EXECUTION ∧
+        (approval.senderApproved = true ∨ frame.resolvedTarget ≠ ftx.sender)) ∨
+      (scope = APPROVE_PAYMENT ∧
+        (approval.payer.isSome = true ∨
+          approval.senderApproved = false ∨
+          (acc.get? frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)) ∨
+      (scope = APPROVE_EXECUTION_AND_PAYMENT ∧
+        (approval.senderApproved = true ∨
+          approval.payer.isSome = true ∨
+          frame.resolvedTarget ≠ ftx.sender ∨
+          (acc.get? frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)) ∨
+      (scope ≠ APPROVE_EXECUTION ∧ scope ≠ APPROVE_PAYMENT ∧ scope ≠ APPROVE_EXECUTION_AND_PAYMENT))
+    (hov : t.length ≤ 1024) :
+    RDrev fork code g s0 := by
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, hgas, hk, hC, _hmem, haw, _hrdata, hacc, hee, _hσ₀, happS, _hsgS⟩
+  · exact Or.inl hoog
+  · have hmcS : memoryExpansionCost s .APPROVE = memExpansionCost aw off len := by
+      simp only [memoryExpansionCost, memoryExpansionCost.μᵢ', haw, hstk,
+        List.getElem!_cons_zero, List.getElem!_cons_succ, M, memExpansionCost]
+    have hguardS := hguard
+    rw [← hee, ← happS] at hguardS
+    have hbalEq : (acc.get? frame.resolvedTarget) = s.lookupAccount frame.resolvedTarget := by
+      simp only [Ethereum.State.lookupAccount, hacc]
+    rw [hbalEq] at hguardS
+    have st := approve_revert_xstep hcode hpc hfork (by rw [hee]; exact hftx)
+      hframe hnotproof hdec hstk hguardS hov
+    rw [hmcS] at st
+    by_cases gg : g.toNat < C + memExpansionCost aw off len
+    · exact Or.inl (RD.terminalOOG hgas st hk hC gg hX)
+    · exact Or.inr ⟨_, _, hX.trans (stepHaltRevert hgas st hk (by omega))⟩
+
+/-- `APPROVE` halting with `OutOfGass` when `ftx.sender` is dead and `stateGasLeft < APPROVE_NEW_ACCOUNT_STATE_GAS`. -/
+theorem RDFrame.approveStateGasOOG {code : ByteArray} {ee : ExecutionEnv} {g : Sat256} {s0 : State}
+    {ftx : FrameTxContext} {frame : FrameInfo}
+    {pc : UInt256} {mem : ByteArray} {aw : UInt256} {rdata : ByteArray}
+    {acc : AccountMap} {approval : ApprovalState} {sg k C : ℕ}
+    {off len scope : UInt256} {t : List UInt256}
+    (h : RDFrame fork code ee g s0 pc (off :: len :: scope :: t) mem aw rdata acc approval sg k C)
+    (hfork : fork ≥ .hegota)
+    (hftx : ee.frameTx = some ftx)
+    (hframe : ftx.currentFrame? = some frame)
+    (hnotproof : frame.mode ≠ .proof)
+    (hdec : decode code pc = some (.APPROVE, .none))
+    (htarget : ee.codeOwner = frame.resolvedTarget)
+    (hallowed : approveScopeAllowed frame.flags scope)
+    (hpay :
+      (scope = APPROVE_PAYMENT ∧ approval.payer = none ∧ approval.senderApproved = true) ∨
+      (scope = APPROVE_EXECUTION_AND_PAYMENT ∧ approval.senderApproved = false ∧
+        approval.payer = none ∧ frame.resolvedTarget = ftx.sender))
+    (hbal : ¬ (acc.get? frame.resolvedTarget).option ⟨0⟩ (·.balance) < ftx.maxCost)
+    (hdead : Ethereum.State.dead acc ftx.sender = true)
+    (hsg : sg < APPROVE_NEW_ACCOUNT_STATE_GAS)
+    (hov : t.length ≤ 1024) :
+    X fork (g.toNat + 1) (D_J code 0) s0 = .error .OutOfGass := by
+  rcases h with hoog | ⟨s, hX, hcode, hpc, hstk, _hgas, hk, hC, _hmem, _haw, _hrdata, hacc, hee, _hσ₀, happS, hsgS⟩
+  · exact hoog
+  · have st := approve_state_gas_oog_xstep hcode hpc hfork (by rw [hee]; exact hftx)
+      hframe hnotproof hdec hstk (by rw [hee]; exact htarget) hallowed
+      (by rw [happS]; exact hpay)
+      (by simpa only [Ethereum.State.lookupAccount, hacc] using hbal)
+      (by rw [hacc]; exact hdead)
+      (by rw [hsgS]; exact hsg) hov
+    have hfuel : g.toNat + 1 - k = (g.toNat - k) + 1 := by omega
+    rw [hX, hfuel, X, st]
+    rfl
+
 end Reasoning.Reach
 
 /-! ## Memory gas and final account maps -/
@@ -5795,5 +6780,61 @@ theorem RDretXiResultAccountMapReordered {σ σ' σ₀ : AccountMap} {A : Substa
       simpa [initState, Sat256.ofUInt256, Sat256.toUInt256] using hX)
     rw [hσ] at hxi
     exact Or.inr ⟨_, _, hxi⟩
+
+/-- Lift an `RDapprove` trace to `Ξ`, exposing the final `accountMap`, `approval`, `stateGasLeft`, and `o`. -/
+theorem RDapproveXi {σ σ' σ₀ : AccountMap} {A : Substate} {I : ExecutionEnv}
+    {g : Sat256} {code o : ByteArray} {approval' : ApprovalState} {sg' : ℕ}
+    (hcode : I.code = code)
+    (h : RDapprove fork code g (initState σ σ₀ g A I) σ' approval' sg' o) :
+    Ξ fork σ σ₀ g.toUInt256 A I = .error .OutOfGass
+    ∨ ∃ (g' : UInt256) (A' : Substate),
+        Ξ fork σ σ₀ g.toUInt256 A I = .ok (.success (σ', g', A') o) ∧
+        A'.approval = approval' ∧
+        A'.stateGasLeft = sg' := by
+  rcases h with hoog | ⟨s, hX, hacc, happ, hsg⟩
+  · exact Or.inl (Xi_error_of_X (g := g.toUInt256) (by
+      rw [← hcode] at hoog
+      simpa [initState, Sat256.ofUInt256, Sat256.toUInt256] using hoog))
+  · have hxi := Xi_success_of_X (g := g.toUInt256) (by
+      rw [← hcode] at hX
+      simpa [initState, Sat256.ofUInt256, Sat256.toUInt256] using hX)
+    rw [hacc] at hxi
+    exact Or.inr ⟨_, s.substate, hxi, happ, hsg⟩
+
+/-- Lift an `RDsetSelfDelegate` trace to `Ξ`, exposing the final `accountMap` and recorded
+    pending delegation `owner ↦ target`. -/
+theorem RDsetSelfDelegateXi {σ σ' σ₀ : AccountMap} {A : Substate} {I : ExecutionEnv}
+    {g : Sat256} {code : ByteArray} {owner target : AccountAddress}
+    (hcode : I.code = code)
+    (h : RDsetSelfDelegate fork code g (initState σ σ₀ g A I) σ' owner target) :
+    Ξ fork σ σ₀ g.toUInt256 A I = .error .OutOfGass
+    ∨ ∃ (g' : UInt256) (A' : Substate) (pend : Batteries.RBMap AccountAddress AccountAddress compare),
+        Ξ fork σ σ₀ g.toUInt256 A I = .ok (.success (σ', g', A') ByteArray.empty) ∧
+        A'.pendingDelegations = pend.insert owner target := by
+  rcases h with hoog | ⟨s, hX, hacc, pend, hpend⟩
+  · exact Or.inl (Xi_error_of_X (g := g.toUInt256) (by
+      rw [← hcode] at hoog
+      simpa [initState, Sat256.ofUInt256, Sat256.toUInt256] using hoog))
+  · have hxi := Xi_success_of_X (g := g.toUInt256) (by
+      rw [← hcode] at hX
+      simpa [initState, Sat256.ofUInt256, Sat256.toUInt256] using hX)
+    rw [hacc] at hxi
+    exact Or.inr ⟨_, s.substate, pend, hxi, hpend⟩
+
+/-- Lift an `RDrev` trace to `Ξ`. -/
+theorem RDrevXi {σ σ₀ : AccountMap} {A : Substate} {I : ExecutionEnv}
+    {g : Sat256} {code : ByteArray}
+    (hcode : I.code = code)
+    (h : RDrev fork code g (initState σ σ₀ g A I)) :
+    Ξ fork σ σ₀ g.toUInt256 A I = .error .OutOfGass
+    ∨ ∃ (g' : UInt256) (o : ByteArray),
+        Ξ fork σ σ₀ g.toUInt256 A I = .ok (.revert g' o) := by
+  rcases h with hoog | ⟨g', o, hX⟩
+  · exact Or.inl (Xi_error_of_X (g := g.toUInt256) (by
+      rw [← hcode] at hoog
+      simpa [initState, Sat256.ofUInt256, Sat256.toUInt256] using hoog))
+  · exact Or.inr ⟨g', o, Xi_revert_of_X (g := g.toUInt256) (by
+      rw [← hcode] at hX
+      simpa [initState, Sat256.ofUInt256, Sat256.toUInt256] using hX)⟩
 
 end Reasoning.Theory
